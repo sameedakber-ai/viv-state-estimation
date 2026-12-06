@@ -27,8 +27,7 @@ live in `configs/default.yaml`.
   `data/SOURCE_DIGESTS.json` (SHA-256 of the original v2 files) committed.
   `make data` downloads the asset, or re-imports from a local viv-digital-twin
   checkout (`V2_REPO`).
-- **CLAUDE.md** is committed in a neutral form (the plan's Sections 1 and 2
-  without personal context). The setup brief itself is not committed.
+- The setup brief is not committed.
 
 ## Official code and licences
 

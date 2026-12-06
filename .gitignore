@@ -16,3 +16,5 @@ BRIEF.md
 *Zone.Identifier
 *:mshield
 *.log
+# local project rules file (not part of the repository)
+CLAUDE.md
