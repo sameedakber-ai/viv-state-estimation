@@ -14,7 +14,7 @@ the numbers published by viv-digital-twin.
 | exp | gate | target | value | v2 | result |
 |---|---|---|---|---|---|
 {% for g in s.gates -%}
-| {{ g.exp }} | {{ g.gate }} | {{ g.target }} | {{ "" if g.value is none else g.value | g }} | {{ "" if g.v2 is none else g.v2 | g }} | {{ g.pass | yn }} |
+| {{ g.exp }} | {{ g.gate }} | {{ g.target }} | {{ "" if g.value is none else g.value | g(4) }} | {{ "" if g.v2 is none else g.v2 | g(4) }} | {{ g.pass | yn }} |
 {% endfor %}
 ## v2 and this repository on shared metrics
 

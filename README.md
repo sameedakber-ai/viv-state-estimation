@@ -34,27 +34,27 @@ values are recomputed with the imported v2 code.
 
 | exp | gate | target | this repo | v2 | result |
 |---|---|---|---|---|---|
-| E0 | v2 repro: PA amplitude error | within 1 % of stored | 0.0312 | 0.0312 | pass |
+| E0 | v2 repro: PA amplitude error | within 1 % of stored | 0.03117 | 0.03117 | pass |
 | E0 | v2 repro: T2 lag | within 1 % of stored | 8.64 | 8.69 | pass |
 | E0 | PBDW toy: beta_brute_force | pass |  |  | pass |
 | E0 | PBDW toy: exact_in_Vn | pass |  |  | pass |
 | E0 | PBDW toy: effectivity_ge_1 | pass |  |  | pass |
 | E0 | PBDW toy: greedy_beats_random | pass |  |  | pass |
-| E0 | VdP: smoothed RMSE / particle smoother (partially known) | <= 1.5 | 1.23 |  | pass |
-| E0 | VdP: smoothed x RMSE / particle smoother (fully learned) | <= 1.5 | 1.09 |  | pass |
-| E0 | VdP: missing term relative L2 | <= 0.2 | 0.25 |  | FAIL |
-| E0 | VdP: 90 % coverage of the state | [0.8, 0.97] | 0.898 |  | pass |
-| E1 | greedy beta > median random beta, every m >= 4 (min ratio) | > 1 | 6.12 |  | pass |
-| E1 | field error, m = 8 greedy, median of 4 unseen Ur | <= 0.3667 | 0.689 | 0.551 | FAIL |
-| E2 | T2 re-convergence lag (cycles) | <= v2 | 25.1 | 8.64 | FAIL |
-| E2 | T1 y coverage (90 % interval) | [0.75, 0.97] | 1 | 0.999 | FAIL |
-| E2 | T2 y coverage (90 % interval) | [0.75, 0.97] | 0.7 | 0.619 | FAIL |
-| E2 | envelope error, Ur 4.60 | < v2 | 0.241 | 0.0496 | FAIL |
-| E2 | envelope error, Ur 7.80 | < v2 | 0.0779 | 0.0608 | FAIL |
-| E2 | T3 Ur tracking error (reported) | < v2 | 0.455 | 0.446 | FAIL |
-| E3 | T2 field error after spin-up | < best v2 | 0.319 | 0.303 | FAIL |
-| E3 | T3 field error after spin-up | < best v2 | 0.394 | 0.4 | pass |
-| E3 | real-time factor (combined twin) | >= 1.0 | 10.7 |  | pass |
+| E0 | VdP: smoothed RMSE / particle smoother (partially known) | <= 1.5 | 1.233 |  | pass |
+| E0 | VdP: smoothed x RMSE / particle smoother (fully learned) | <= 1.5 | 1.088 |  | pass |
+| E0 | VdP: missing term relative L2 | <= 0.2 | 0.2504 |  | FAIL |
+| E0 | VdP: 90 % coverage of the state | [0.8, 0.97] | 0.8981 |  | pass |
+| E1 | greedy beta > median random beta, every m >= 4 (min ratio) | > 1 | 6.116 |  | pass |
+| E1 | field error, m = 8 greedy, median of 4 unseen Ur | <= 0.3667 | 0.6893 | 0.5509 | FAIL |
+| E2 | T2 re-convergence lag (cycles) | <= v2 | 25.05 | 8.64 | FAIL |
+| E2 | T1 y coverage (90 % interval) | [0.75, 0.97] | 0.9999 | 0.9987 | FAIL |
+| E2 | T2 y coverage (90 % interval) | [0.75, 0.97] | 0.7002 | 0.6192 | FAIL |
+| E2 | envelope error, Ur 4.60 | < v2 | 0.241 | 0.04963 | FAIL |
+| E2 | envelope error, Ur 7.80 | < v2 | 0.07786 | 0.06075 | FAIL |
+| E2 | T3 Ur tracking error (reported) | < v2 | 0.4553 | 0.4459 | FAIL |
+| E3 | T2 field error after spin-up | < best v2 | 0.3187 | 0.3025 | FAIL |
+| E3 | T3 field error after spin-up | < best v2 | 0.3942 | 0.4005 | pass |
+| E3 | real-time factor (combined twin) | >= 1.0 | 10.67 |  | pass |
 
 Full tables: [docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md). Shared
 metrics side by side: [Figure 7](results/figures/fig7_comparison.png).

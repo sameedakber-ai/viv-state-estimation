@@ -37,7 +37,7 @@ values are recomputed with the imported v2 code.
 | exp | gate | target | this repo | v2 | result |
 |---|---|---|---|---|---|
 {% for x in g -%}
-| {{ x.exp }} | {{ x.gate }} | {{ x.target }} | {{ "" if x.value is none else x.value | g }} | {{ "" if x.v2 is none else x.v2 | g }} | {{ x.pass | yn }} |
+| {{ x.exp }} | {{ x.gate }} | {{ x.target }} | {{ "" if x.value is none else x.value | g(4) }} | {{ "" if x.v2 is none else x.v2 | g(4) }} | {{ x.pass | yn }} |
 {% endfor %}
 Full tables: [docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md). Shared
 metrics side by side: [Figure 7](results/figures/fig7_comparison.png).
