@@ -185,3 +185,60 @@ and makes no performance claim.
 - **Decision.** E2 proceeds with the hybrid as specified; the toy gate on
   the missing term is reported as failed, and the VIV correction is
   interpreted with that caution.
+
+## Phase 3 and 4: E2 to E4 design (fixed before their evaluation)
+
+- **Latent coordinates.** z = (w, v, r) in R^6: wake oscillator w and
+  structure oscillator v (amplitude factor and phase in Cartesian form) and
+  a 2-dimensional residual r. The decoder is the v2 phase-amplitude model
+  (Fourier tables interpolated in Ur) with the phase locking released;
+  it equals v2 when the oscillators are locked (tested).
+- **Ur.** An input of the drift and decoder. In training it is known (the
+  run's Ur). In smoothing it is latent and static over a window (amortized
+  q(Ur), prior N(v2 prior mean, v2 prior std)). In filtering it is an
+  augmented random-walk state, as in v2. Stated, because the two give
+  different Ur errors.
+- **Training data.** The 12 training runs only: the training split of the
+  recording (y, 8 probes, 10 POD coefficients) and the settle phase of the
+  same runs (y only, solver output resampled to the snapshot interval). The
+  settle phase is the only transient-growth data available; v2 did not use
+  it. Validation windows: the validation split of the training runs.
+- **Penalty.** lambda in {1e-3, 1e-2, 1e-1}, chosen by the validation ELBO.
+- **Sparse-sensor encoder.** A second encoder reads y and probes 2 and 3
+  (the v2 default sensors) with v2 noise (training noise seeds) and is
+  trained with the model frozen; it is used for smoothing and forecasts
+  from sparse sensors.
+- **Filter tuning.** The v2 protocol on the stitched training step (Ur 3.0
+  then 5.4): grid of the Ur random-walk step and RTPS (v2 grids), 3 seeds,
+  v2 selection rule (lowest Ur error among settings with y coverage in the
+  target band; otherwise the closest to 90 % coverage).
+- **Forecast protocol.** Both models are initialized from the first 40
+  snapshots (one window) with the true Ur, then run free: the latent SDE by
+  smoothing the window from the sparse sensors and sampling 50 paths; v2 by
+  its own warm-up (`pa_rollout`, W = 40). Forecast field errors at 1, 5 and
+  10 cycles (v2 horizons).
+- **Envelope error.** mean over the first `amp_cycles` cycles (v2 setting) of
+  |A_pred(c) - A_true(c)| / mean A_true, with cycle amplitudes of y from the
+  v2 cycle detector; for the latent SDE, the median over its 50 sample
+  paths. "Latent-state errors" are reported through y and the envelope:
+  the CFD has no ground truth for the latent oscillators.
+- **E3 design.** 2 x 2: {v2 twin, hybrid latent-SDE twin} x {no PBDW, PBDW
+  with m = 8 greedy field sensors (E1 tuning)}. The field sensors are extra
+  information that v2 did not have; the 2 x 2 separates their effect from
+  the effect of the dynamics model. Field-sensor noise: v2 definition (5 %
+  of each sensor's RMS) with seeds offset by 2 000 003 from the v2 reading
+  seeds. The E3 gate compares the hybrid + PBDW cell with the better of the
+  two stored-configuration v2 twins (8 and 12 training values), as
+  recomputed in E0. The 4 unseen-Ur runs are added to T1 to T3, scored like
+  T1 without its window (field error, coverage, Ur error after the spin-up).
+- **Field band.** For seed 0, every 10th step after the spin-up: PBDW
+  applied to 20 members' fields; 5 % and 95 % quantiles of their errors.
+- **Timing.** Wall time per step measured inside the parallel workers on
+  the shared machine (3 workers, other jobs running): an upper bound on the
+  time per step on an idle machine.
+- **E4.** Fisher information of (Ur, initial phase, amplitude factor) for
+  readings from the v2 phase-amplitude model over a 5-cycle window;
+  Cramer-Rao bound on sd(Ur) with the other two unknown. Noise as in v2
+  plus the v2 representation error (fit residual) per channel; field
+  sensors: 5 % noise plus the E1 eps spread uniformly. Central differences
+  with step 0.01.
