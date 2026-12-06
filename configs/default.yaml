@@ -1,0 +1,104 @@
+# All numbers used by the pipeline. Units as in viv-digital-twin: lengths in D,
+# velocities in U, times in D/U (D = 1 m, U = 1 m/s in the CFD cases).
+# The v2 configuration is copied unchanged to configs/v2_default.yaml and is the
+# source of every v2 setting (sensors, noise, seeds, scenarios, metric windows).
+# Section `targets` is frozen before any test or truth evaluation; the freezing
+# commit is recorded in docs/DECISIONS.md.
+
+seed: 20261206
+
+paths:
+  data: data/viv
+  v2_config: configs/v2_default.yaml
+  results: results
+  cache: results/cache
+
+compute:
+  threads: 3
+
+e0:
+  repro_rel_tol: 0.01          # v2 reproduction gate: within 1 % relative
+  pbdw_toy:
+    beta_rel_tol: 1.0e-4       # SVD beta against brute force
+    exact_tol: 1.0e-8          # relative error for a truth in ubar + V_n
+  vdp_toy:
+    rmse_ratio_max: 1.5        # smoothed-state RMSE / particle smoother RMSE
+    missing_term_rel_l2_max: 0.20
+    coverage_lo: 0.80
+    coverage_hi: 0.97
+
+pbdw:
+  inner_product: L2            # L2 on the masked grid (rectangle rule); H1 not used for results
+  sensor_sigma: 0.1            # Gaussian kernel width of the sensors, D (one grid spacing)
+  sensor_cutoff: 4.0           # kernel truncated at 4 sigma
+  candidate_margin: 0.2        # sensors kept 2 sigma inside the outer window boundary, D
+  snapshot_stride: 3           # every 3rd training snapshot for POD (memory)
+  val_stride: 3
+  n_list: [2, 4, 8, 16, 32]    # 2 added so that m = 2 has a well-posed case (m >= n)
+  m_list: [2, 4, 8, 16, 32]
+  random_seeds: 20
+  xi_grid: [0.0, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1]  # Tikhonov weight, tuned on training validation data
+  noise_frac: 0.05             # sensor noise std = 5 % of the sensor's fluctuation RMS (v2 sigma_p_frac)
+  noise_seeds: 20              # v2 truth seeds (seed + 104729 i + 3), readings seeded as in v2 observe()
+  eval_stride: 1               # every snapshot of the test and truth runs
+  local_neighbours: 2          # parametric variant: POD of the 2 training runs bracketing an Ur interval
+  local_n: 8
+  m_gate: 8
+  timing_repeats: 200
+
+sde:
+  n_pod_obs: 10                # leading v2 POD coefficients observed in training
+  window: 40                   # snapshots per window (12 D/U, about 2 cycles)
+  stride: 10                   # window stride for training
+  knot_every: 2                # snapshots per spline interval
+  settle_stride: 30            # solver samples (0.01 D/U) per settle-phase sample (0.3 D/U)
+  encoder_hidden: 64
+  width: 64
+  depth: 2
+  diffusion_init: 0.05
+  obs_sd_floor: 1.0e-3
+  n_mc: 1
+  n_tau: 32
+  s0: 3.0                      # initial-state prior std (latent units)
+  fit:
+    iters: 4000
+    batch: 64
+    lr: 3.0e-3
+    lr_final: 3.0e-4
+    kl_warmup: 500
+    weight_decay: 1.0e-5
+  penalty_grid: [1.0e-3, 1.0e-2, 1.0e-1]   # hybrid correction penalty, chosen on training validation windows
+  encoder_fit:                 # sparse-sensor encoder (model frozen)
+    iters: 3000
+    batch: 64
+    lr: 3.0e-3
+    lr_final: 3.0e-4
+    kl_warmup: 300
+    weight_decay: 0.0
+  forecast_samples: 50
+  substeps: 3                  # Euler-Maruyama sub-steps per snapshot interval
+  sensors_default: [2, 3]      # y plus these wake probes (v2 twin default)
+  filter:
+    ensemble: 100              # as v2
+    ur_noise_grid: [0.005, 0.01, 0.02, 0.04]   # v2 grid
+    rtps_grid: [0.0, 0.25, 0.5, 0.75]
+    tuning_seeds: 3            # as v2; on the stitched training step (Ur 3.0 then 5.4)
+
+twin:
+  m_field: 8                   # PBDW field sensors in the combined twin (greedy)
+  field_samples: 20            # members used for the field-error bands
+
+e4:
+  ur_grid: [2.6, 3.0, 3.5, 4.0, 4.2, 4.4, 4.6, 4.8, 5.4, 6.0, 7.0, 8.0, 10.0]
+  window_cycles: 5
+  fd_step: 0.01                # finite-difference step in Ur for the Fisher information
+
+targets:                       # frozen before any test or truth evaluation (docs/DECISIONS.md)
+  e1_field_err_m8_max: 0.3667        # (2/3) x 0.55: v2 8-probe reconstruction reduced by at least a third
+  e2_t2_lag_max_cycles: v2           # no worse than the recomputed v2 value
+  e2_cov_y_lo: 0.75
+  e2_cov_y_hi: 0.97
+  e2_envelope: v2                    # below the recomputed v2 envelope error at Ur 4.6 and 7.8
+  e2_t3_ur_err: v2                   # report; improvement on v2 only
+  e3_field_err: v2_best              # below the better of v2 (8 values, 12 values) on T2 and T3
+  e3_rtf_min: 1.0
