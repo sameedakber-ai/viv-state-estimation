@@ -94,7 +94,7 @@ e4:
   fd_step: 0.01                # finite-difference step in Ur for the Fisher information
 
 targets:                       # frozen before any test or truth evaluation (docs/DECISIONS.md)
-  e1_field_err_m8_max: 0.3667        # (2/3) x 0.55: v2 8-probe reconstruction reduced by at least a third
+  e1_field_err_m8_max: 0.3667        # (2/3) x 0.55; 0.55 = stored v1 POD-LSTM virtual sensing error, 8 probes (data/v2_stored.json)
   e2_t2_lag_max_cycles: v2           # no worse than the recomputed v2 value
   e2_cov_y_lo: 0.75
   e2_cov_y_hi: 0.97
