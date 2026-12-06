@@ -36,6 +36,11 @@ def _load(ctx: Context, name: str) -> Any:
         return {k: z[k] for k in z.files}
 
 
+def v1_k8(stored: dict[str, Any]) -> float:
+    """Stored v1 virtual-sensing error with 8 probes (POD-LSTM), the 55 % of the E1 gate."""
+    return next(x for x in stored["v1"]["e2_virtual_sensing"] if x["k"] == 8)["field_err_median"]
+
+
 def _gate(exp: str, name: str, target: str, value: Any, v2: Any, ok: bool) -> dict[str, Any]:
     return {"exp": exp, "gate": name, "target": target, "value": value, "v2": v2, "pass": bool(ok)}
 
@@ -120,7 +125,7 @@ def gates(ctx: Context, r: dict[str, Any]) -> list[dict[str, Any]]:
                 "field error, m = 8 greedy, median of 4 unseen Ur",
                 f"<= {tg.e1_field_err_m8_max}",
                 g["field_err_m8"]["value"],
-                r["v2_stored"]["v1"]["e2_virtual_sensing_k8"],
+                v1_k8(r["v2_stored"]),
                 g["field_err_m8"]["pass"],
             )
         )
@@ -280,7 +285,7 @@ def build_summary(ctx: Context) -> dict[str, Any]:
     s["n_gates"] = len(s["gates"])
     s["n_pass"] = sum(g["pass"] for g in s["gates"])
     s["v2_stored"] = {
-        "v1_vs_k8": r["v2_stored"]["v1"]["e2_virtual_sensing"][3]["field_err_median"],
+        "v1_vs_k8": v1_k8(r["v2_stored"]),
         **{k: v for k, v in r["v2_stored"]["v2_12ur"].items() if not isinstance(v, (list,))},
     }
     s["v2_recomputed"] = {

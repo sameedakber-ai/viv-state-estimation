@@ -65,22 +65,24 @@ def _field(ax, x, y, f, vmax=None, title=""):
 # ---------------------------------------------------------------------- figure 1
 def fig1_schematic(path: Path) -> Path:
     """Pipeline: sensors -> latent SDE (time) -> background -> PBDW update (space) -> field."""
-    fig, ax = plt.subplots(figsize=(9.5, 2.6))
+    fig, ax = plt.subplots(figsize=(11, 2.6))
     ax.set_axis_off()
-    ax.set_xlim(0, 10)
+    ax.set_xlim(0, 11)
     ax.set_ylim(0, 3)
+    w = 1.85
     boxes = [
-        (0.1, "sparse sensors\ny(t), 1-4 probes\n(v2 noise)"),
-        (2.1, "latent SDE (time)\nhybrid drift:\nv2 + learned correction\nEnKF / smoother"),
-        (4.4, "background state\nz -> v2 PA decoder\nfield ensemble"),
-        (6.4, "PBDW update (space)\nm greedy field sensors\nV_n + W_m, beta"),
-        (8.4, "field estimate\n+ error band\n(+ a posteriori bound)"),
+        "sparse sensors\ny(t), 1 to 4 probes\n(v2 noise)",
+        "latent SDE (time)\nhybrid drift: v2\n+ learned correction\nEnKF or smoother",
+        "background state\nz to field through\nthe v2 PA decoder\n(ensemble)",
+        "PBDW update (space)\nm greedy field sensors\nV_n + W_m, beta",
+        "field estimate\n+ ensemble band\n+ a posteriori bound",
     ]
-    for x0, txt in boxes:
+    x0s = [0.1 + 2.2 * k for k in range(len(boxes))]
+    for x0, txt in zip(x0s, boxes, strict=True):
         ax.add_patch(
             FancyBboxPatch(
                 (x0, 0.7),
-                1.55,
+                w,
                 1.6,
                 boxstyle="round,pad=0.05,rounding_size=0.12",
                 fc="#f4f7fc",
@@ -88,13 +90,19 @@ def fig1_schematic(path: Path) -> Path:
                 lw=1.2,
             )
         )
-        ax.text(x0 + 0.78, 1.5, txt, ha="center", va="center", fontsize=8)
-    for a, b in ((1.7, 2.05), (3.7, 4.35), (6.0, 6.35), (8.0, 8.35)):
+        ax.text(x0 + w / 2, 1.5, txt, ha="center", va="center", fontsize=7.5)
+    for x0 in x0s[:-1]:
         ax.add_patch(
-            FancyArrowPatch((a, 1.5), (b, 1.5), arrowstyle="-|>", mutation_scale=12, color=TRUTH)
+            FancyArrowPatch(
+                (x0 + w + 0.05, 1.5),
+                (x0 + 2.2 - 0.05, 1.5),
+                arrowstyle="-|>",
+                mutation_scale=12,
+                color=TRUTH,
+            )
         )
     ax.text(
-        5.0,
+        5.5,
         0.25,
         "Ur: latent (random walk in the filter, static per window in the smoother)",
         ha="center",
@@ -102,7 +110,7 @@ def fig1_schematic(path: Path) -> Path:
         color="#555555",
     )
     ax.text(
-        5.0,
+        5.5,
         2.75,
         "Figure 1. Combined twin: latent SDE in time, PBDW in space",
         ha="center",
@@ -201,10 +209,19 @@ def fig3_pbdw(
                     color=HYBRID,
                     label=f"greedy, Ur {lab[-4:]}",
                 )
+    tr = ax.get_yaxis_transform()
     ax.axhline(refs["v1"], color=GREY, lw=1, ls="--")
-    ax.text(2.1, refs["v1"] * 1.03, "v1 POD-LSTM, 8 probes", fontsize=7, color="#555555")
+    ax.text(
+        0.02,
+        refs["v1"] * 1.02,
+        "v1 POD-LSTM, 8 probes",
+        fontsize=7,
+        color="#555555",
+        transform=tr,
+        va="bottom",
+    )
     ax.axhline(refs["target"], color=TRUTH, lw=1, ls=":")
-    ax.text(2.1, refs["target"] * 1.03, "E1 target", fontsize=7)
+    ax.text(0.02, refs["target"] * 1.02, "E1 target", fontsize=7, transform=tr, va="bottom")
     ax.set_xscale("log", base=2)
     ax.set_xlabel("m (field sensors)")
     ax.set_ylabel("relative field error (median)")
@@ -243,8 +260,6 @@ def fig3_pbdw(
     _field(ax, x, y, f, title="(c) greedy sensors on T1 vorticity")
     s = ex["sensors"]
     ax.plot(s[:, 0], s[:, 1], "o", mfc="none", mec=TRUTH, ms=7, mew=1.4, label="greedy, m = 8")
-    for k, (px, py) in enumerate(s):
-        ax.text(px, py + 0.25, str(k + 1), fontsize=6, ha="center")
     pr = grid["probes"]
     ax.plot(pr[:, 0], pr[:, 1], "x", color=V2, ms=6, mew=1.4, label="v1/v2 wake probes")
     ax.legend(fontsize=7, loc="lower left")
