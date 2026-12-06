@@ -201,7 +201,7 @@ def comparison(r: dict[str, Any]) -> list[dict[str, Any]]:
 
     def add(metric, stored, recomputed, ours, better):
         def f(x):
-            return "" if x is None else f"{x:.3g}"
+            return "" if x is None else f"{x:.4g}"
 
         rows.append(
             {
@@ -364,6 +364,35 @@ def headline(ctx: Context, r: dict[str, Any]) -> dict[str, Any]:
             "pod_energy_n8": e1["pod_energy"][7],
             "time_us": 1e6 * e1["time_per_reconstruction_s"],
         }
+    e2 = r.get("e2")
+    if e2:
+        c = e2["correction"]
+        k_min = int(np.argmin(c["corr_over_known_on_cycle"]))
+        k_max = int(np.argmax(c["corr_over_known_on_cycle"]))
+        h["e2"] = {
+            "corr_min": c["corr_over_known_on_cycle"][k_min],
+            "corr_min_ur": c["ur"][k_min],
+            "corr_max": c["corr_over_known_on_cycle"][k_max],
+            "corr_max_ur": c["ur"][k_max],
+        }
+    e4 = r.get("e4")
+    if e4:
+        tol = ctx.v2.verification.lockin_ratio_tol
+        rows = e4["rows"]
+        lock = [x for x in rows if abs(x["f"] * x["ur"] - 1.0) < tol]
+        lo_ur = min(x["ur"] for x in lock)
+        below = [x for x in rows if x["ur"] < lo_ur]
+        above = [x for x in rows if x["ur"] > max(x["ur"] for x in lock)]
+        h["e4"] = {
+            "lock_lo": lo_ur,
+            "lock_hi": max(x["ur"] for x in lock),
+            **{
+                f"{band}_{c}": float(np.max([x[f"crlb_rel_{c}"] for x in rr]))
+                for band, rr in (("below", below), ("inside", lock), ("above", above))
+                if rr
+                for c in e4["configs"]
+            },
+        }
     return h
 
 
@@ -409,6 +438,22 @@ def _slim(k: str, d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _grid(ctx: Context) -> dict[str, np.ndarray]:
+    """Grid of the fields (x, y, mask); stored in results/grid.npz so that the report runs
+    from a clone without the imported data."""
+    path = ctx.results / "grid.npz"
+    if (ctx.data / f"{ctx.groups.train[0]}.npz").exists():
+        S = ctx.space
+        g = {"x": S.x, "y": S.y, "mask": S.mask}
+        if not path.exists():
+            from vse.io import save_npz
+
+            save_npz(path, g)
+        return g
+    with np.load(path) as z:
+        return {k: z[k] for k in ("x", "y", "mask")}
+
+
 def figures(ctx: Context, s: dict[str, Any]) -> list[Path]:
     fd = ctx.results / "figures"
     out = [P.fig1_schematic(fd / "fig1_pipeline.png")]
@@ -417,10 +462,9 @@ def figures(ctx: Context, s: dict[str, Any]) -> list[Path]:
         out.append(P.fig2_toys(e0, fd / "fig2_toys.png"))
     ex = _load(ctx, "e1_example.npz")
     if e1 and ex:
-        S = ctx.space
         from vse.experiments.e1_pbdw import wake_probe_xy
 
-        grid = {"x": S.x, "y": S.y, "mask": S.mask, "probes": wake_probe_xy(ctx)}
+        grid = {**_grid(ctx), "probes": wake_probe_xy(ctx)}
         refs = {"v1": s["v2_stored"]["v1_vs_k8"], "target": ctx.cfg.targets.e1_field_err_m8_max}
         out.append(P.fig3_pbdw(e1, ex, grid, list(ctx.groups.interp), refs, fd / "fig3_pbdw.png"))
     e2s = _load(ctx, "e2_series.npz")
@@ -494,6 +538,7 @@ def check_docs(ctx: Context) -> list[str]:
     vals = np.array(_numbers(s))
     vals = np.concatenate([k * vals for k in SCALES])
     for dst, txt in rendered.items():
+        txt = txt.split("\n## References")[0]  # citations (DOIs, arXiv ids) are not results
         for m in NUM.finditer(txt):
             x = float(m.group())
             half_ulp = 0.5 * 10.0 ** (-len(m.group(1)) + int(m.group(2) or 0))

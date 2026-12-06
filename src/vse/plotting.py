@@ -15,6 +15,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker
 import numpy as np
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
@@ -75,7 +76,7 @@ def fig1_schematic(path: Path) -> Path:
         "latent SDE (time)\nhybrid drift: v2\n+ learned correction\nEnKF or smoother",
         "background state\nz to field through\nthe v2 PA decoder\n(ensemble)",
         "PBDW update (space)\nm greedy field sensors\nV_n + W_m, beta",
-        "field estimate\n+ ensemble band\n+ a posteriori bound",
+        "field estimate\n+ ensemble band",
     ]
     x0s = [0.1 + 2.2 * k for k in range(len(boxes))]
     for x0, txt in zip(x0s, boxes, strict=True):
@@ -122,7 +123,8 @@ def fig1_schematic(path: Path) -> Path:
 # ---------------------------------------------------------------------- figure 2
 def fig2_toys(e0: dict[str, Any], path: Path) -> Path:
     pt, vt = e0["pbdw_toy"], e0["vdp_toy"]
-    fig, axs = plt.subplots(1, 4, figsize=(13, 3.0))
+    fig, axs = plt.subplots(1, 4, figsize=(14, 3.2))
+    fig.subplots_adjust(wspace=0.4)
     ax = axs[0]
     bc = pt["beta_check"]
     b1 = [c["beta_brute"] for c in bc]
@@ -132,6 +134,8 @@ def fig2_toys(e0: dict[str, Any], path: Path) -> Path:
     ax.plot(lim, lim, color=GREY, lw=1)
     ax.set_xlabel("beta, brute force")
     ax.set_ylabel("beta, SVD")
+    for a in (ax.xaxis, ax.yaxis):
+        a.set_minor_formatter(matplotlib.ticker.NullFormatter())
     ax.set_title("(a) PBDW toy: inf-sup constant")
     ax = axs[1]
     for i, name in enumerate(("greedy", "random")):
@@ -168,7 +172,8 @@ def fig2_toys(e0: dict[str, Any], path: Path) -> Path:
     ax.set_xlabel("t")
     ax.set_ylabel("unobserved state x2")
     ax.set_title("(c) Van der Pol: smoothing")
-    ax.legend(fontsize=7, loc="upper right")
+    ax.set_ylim(top=1.6 * np.max(X[:, 1]))
+    ax.legend(fontsize=7, loc="upper center", ncol=2)
     ax = axs[3]
     xs = np.asarray(vt["partial"]["x_axis"])
     ax.plot(xs, -xs, color=TRUTH, label="true missing term -x1")
@@ -212,17 +217,18 @@ def fig3_pbdw(
     tr = ax.get_yaxis_transform()
     ax.axhline(refs["v1"], color=GREY, lw=1, ls="--")
     ax.text(
-        0.02,
-        refs["v1"] * 1.02,
+        0.12,
+        refs["v1"] * 0.95,
         "v1 POD-LSTM, 8 probes",
         fontsize=7,
         color="#555555",
         transform=tr,
-        va="bottom",
+        va="top",
     )
     ax.axhline(refs["target"], color=TRUTH, lw=1, ls=":")
-    ax.text(0.02, refs["target"] * 1.02, "E1 target", fontsize=7, transform=tr, va="bottom")
+    ax.text(0.12, refs["target"] * 0.95, "E1 target", fontsize=7, transform=tr, va="top")
     ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
     ax.set_xlabel("m (field sensors)")
     ax.set_ylabel("relative field error (median)")
     ax.set_title("(a) error vs m, 4 unseen Ur, 5 % noise")
@@ -404,7 +410,14 @@ def fig5_headline(
             )
         ax.set_ylabel("relative field error")
         ax.set_title(f"{sc}: field error (median after spin-up)")
-        ax.legend(fontsize=7, loc="upper right")
+        ax.legend(
+            fontsize=7,
+            loc="upper right",
+            frameon=True,
+            facecolor="white",
+            edgecolor="none",
+            framealpha=0.85,
+        )
         ax.set_ylim(0, 1.2)
         ax = axs[1, j]
         sl = slice(None)
@@ -433,7 +446,15 @@ def fig5_headline(
         )
         ax.set_ylabel("Ur")
         ax.set_xlabel("t (D/U) from the start of the scenario")
-        ax.legend(fontsize=7, loc="upper left")
+        ax.legend(
+            fontsize=7,
+            loc="upper right",
+            ncol=3,
+            frameon=True,
+            facecolor="white",
+            edgecolor="none",
+            framealpha=0.85,
+        )
     fig.suptitle(
         "Figure 5. E3: combined twin against the v2 twin on the T2 step and the T3 ramp "
         "(seed 0; synthetic truth)",
