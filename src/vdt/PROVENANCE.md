@@ -1,0 +1,48 @@
+# Provenance of src/vdt
+
+Unchanged copy of `src/vdt` from viv-digital-twin (same author, MIT licence),
+commit a27551a82d0631b56f063f85e59f0abd6198003e. It is imported, never edited:
+the v2 phase-amplitude ROM, the EnKF twins, the sensors and the metrics are
+used from here so that v2 numbers are recomputed with v2 code.
+
+SHA-256 of every file at import:
+
+```
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./__init__.py
+e1d7d0365cd4395e7445e7dbcff78e3a7b883db1fc60b35d6785b71a22ad3d2b  ./cache.py
+c6a67e7d9a5254649a93bbc2087c375d4999c9a52fe940aeb2a3af7581354ae7  ./cli.py
+af0aa3b225206e2b0e323a25459b05eaf379b4e2466e1e55ebf75eedc258f2c9  ./config.py
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./experiments/__init__.py
+3686c590a15d355393bb696628e12ecfdbfabf7339e893461e6e14dd7b0bd763  ./experiments/campaign.py
+05b560a4e6df979fab2105ff1597f836ed634f592cb2be5bb5c8a5bec6fc66ff  ./experiments/common.py
+6b8900985e460a17fea44275a7381d4e8fdd93cfb80175284ae3bfa8f488b29a  ./experiments/e0_verify.py
+4fbbaeb0c68eda478f3b83a0b6ba7f09da9d44d10376c07ad3bf791c2dd873dd  ./experiments/e1_rom.py
+d85f7c3b34f915fa08ae5d98be909a8bcf691d2b45bfef4d7b9b74711dae5b21  ./experiments/e1_v2.py
+599fcb006b1fc5684868d2809ea832bd5d8cea652f3d05f62b9104fa010c94bc  ./experiments/e2_twin.py
+f5e8e1534c7ef54bfc15df7a04384152256d7f3e324816d92febc84b6c67e333  ./experiments/e2_v2.py
+661539c2863c24d584f4c25aa06c52a462e1e994e5b6c166a564143f0afffd90  ./experiments/report.py
+4cf2db0638c5b737d130e23507513050aa6054776f51c18d7d7674c0f32aa144  ./mesh.py
+d03ce18818d8e377d900044216a4e7cdb5880d748efacfa8abf0ef0cec67fc14  ./nondim.py
+383c424c60e569dd2ad8964e5cc51a6c10cb7a981839af9315c200c611015761  ./plotting.py
+ee78a2dc838f2564347a66643438a41e9b698bd159ca94452ae5f9a96897526d  ./postprocess.py
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./rom/__init__.py
+8ce71c805179cd970352ab469f54e52ad3e39ea937cbce1ec51d436b3a7ac962  ./rom/cae_lstm.py
+93d1140c48a0a8bb5fcacac36d86fcb321fab12b3cf07fd361eee528ac75ec61  ./rom/data.py
+942c06b72347aa64a6ec4ca08d60a73ba63f95df1a88ef2e30effacde59a4c4b  ./rom/dmd.py
+68495551bcee3be8f708baa6daefb17ac74cafa1cc9cab9fe51b09a0a28f26b4  ./rom/phase_amp.py
+0c29ee291343b0099da5aa522ba13131ee0ad4843bf46441b15c0a70c995c6b9  ./rom/pod_lstm.py
+d43d872d3ff408598588c96ffb91f6892c15a5cfe9ce007e3f0fe09ddc863de9  ./rom/rollout.py
+a82f277e09bf122ebcfeaff7bd839c2a28da764a1bf86af28378babc1b7de8d4  ./rom/training.py
+8f5ee748fb345ca8c6639ec43b1e5be925b75b1013f8de64ac4ed735287564b5  ./runner.py
+b3440238af460efefcb14607beec166b82beebac5a794d61c07d006704048f77  ./sampling.py
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./simulators/__init__.py
+3d3c497a8ddf5485dc295f2a59c5e7867829891e4ae913c69b32408f514446bd  ./simulators/analytic.py
+d9ec05e8e126c90b30ddbd19976cdd84691e800f860df6f6f80b258dd3456ce9  ./simulators/base.py
+b26d133677cec8a3ea9759ad11749f2506a3f3022e97362434d93639a20ba0f4  ./simulators/openfoam.py
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./twin/__init__.py
+548e546d3b987552d4306ac99ae517cf5ccff396dbb78c6c5ee253e8a80ff0fe  ./twin/enkf.py
+5592002a937dcc6350217bdbf3794621d5a1efaff0bdd25d57eba98edce20619  ./twin/metrics.py
+d386f56dc327714af25682cda51fed9e1dc7940b3cb94262e3923b2343c46da6  ./twin/pa_twin.py
+91ad32b156ee7c5cb4ae99fdc9f10d53da8543164c5217843257edcf05f85290  ./twin/scenarios.py
+65a0369038f46a0772cc7e66d64c9f0065a37f2b0f86f66dfeaa614463444901  ./twin/sensors.py
+```

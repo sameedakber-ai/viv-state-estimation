@@ -1,0 +1,236 @@
+# All numbers used by the pipeline. Lengths in units of the cylinder diameter D,
+# velocities in units of the free-stream speed U, times in units of D/U.
+# The CFD cases use D = 1 m, U = 1 m/s and rho = 1 kg/m^3, so these units coincide
+# with SI. Targets (section `targets`) are frozen before any ROM training; see
+# docs/DECISIONS.md for the freezing commit.
+
+seed: 20261203
+
+compute:
+  n_workers: 3            # concurrent OpenFOAM runs (serial each)
+  torch_threads: 3        # threads for model training and the twin
+  max_retries: 1
+
+flow:
+  Re: 100.0               # Reynolds number U D / nu
+  u_ref: 1.0              # free-stream speed U, m/s
+  diameter: 1.0           # D, m
+  rho: 1.0                # fluid density, kg/m^3 (kinematic pressure in the solver)
+
+structure:
+  mass_ratio: 10.0        # m* = m / (rho pi D^2 / 4)
+  damping_ratio: 0.0      # zeta = c / (2 sqrt(k m))
+
+domain:
+  upstream: 10.0          # inlet distance from the cylinder centre
+  downstream: 25.0
+  half_height: 10.0       # blockage D / (2 half_height) = 5 %
+  square: 2.0             # half-width of the O-grid square
+  depth: 1.0              # span of the one-cell-deep slab, m
+
+mesh:
+  production: medium      # the coarse level failed the E0 fixed-cylinder St mesh check (docs/DECISIONS.md)
+  base:                   # the "medium" level; other levels scale cell counts by `scale`
+    n_quarter: 40
+    n_radial: 40
+    first_cell: 0.0075
+    n_upstream: 24
+    n_downstream: 150
+    n_lateral: 24
+  levels:
+    coarse: 0.7
+    medium: 1.0
+    fine: 1.4
+
+time:
+  production: half        # dt = 0.02 failed the free-vibration time-step check (docs/DECISIONS.md)
+  levels:                 # fixed time step, units of D/U; must divide protocol.sample_interval
+    base: 0.02
+    half: 0.01
+    quarter: 0.005
+
+solver:
+  ddt_scheme: backward
+  n_outer: 1              # PISO; the motion is updated once per time step
+  n_correctors: 2
+  n_non_orth: 0
+  p_tol: 1.0e-6
+  p_rel_tol: 0.05
+  u_tol: 1.0e-7
+
+motion:
+  inner_distance: 1.0     # mesh moves rigidly within this distance of the cylinder
+  outer_distance: 6.0     # and is fixed beyond this distance
+  acceleration_relaxation: 1.0
+  ode_solver: Newmark
+
+protocol:
+  kick_v: 0.1             # transverse inlet pulse that starts shedding on the fixed cylinder
+  kick_on: 5.0
+  kick_off: 10.0
+  fixed_end_time: 300.0   # fixed-cylinder run length
+  fixed_average_time: 150.0  # averaging window at the end of the fixed-cylinder run
+  chunk_time: 30.0        # solver call length while waiting for the response to settle
+  settle_window_cycles: 10
+  settle_rel_tol: 0.01    # amplitude change over the window, relative
+  settle_abs_tol: 0.002   # absolute floor (A/D) for very small amplitudes
+  max_settle_time: 900.0  # cap; a run that has not settled by then is flagged
+  record_cycles: 42       # settled cycles recorded (at the measured response frequency)
+  sample_interval: 0.3    # snapshot and sensor interval, about 20 per shedding cycle
+  y_margin: 1.0           # lab-frame sampling margin above and below the body-frame grid
+
+sampling:
+  x0: -2.0
+  x1: 14.0
+  y0: -4.0
+  y1: 4.0
+  nx: 161
+  ny: 81
+  mask_radius: 0.6        # body-frame points with r < mask_radius are masked (0.5 + one grid step)
+  surface_probe_angles: [0.0, 90.0, 180.0, 270.0]  # degrees from the front stagnation point
+  surface_probe_radius: 0.5025
+  wake_probes:            # body-frame (x, y), units of D
+    - [1.5, 0.6]
+    - [1.5, -0.6]
+    - [3.0, 0.6]
+    - [3.0, -0.6]
+    - [5.0, 0.8]
+    - [5.0, -0.8]
+    - [8.0, 1.0]
+    - [8.0, -1.0]
+
+cases:
+  # downscaling step 3: 8 training values (12 planned: 3.0 3.8 4.4 4.8 5.1 5.4 5.7 6.0 6.5 7.3 8.4 10.0)
+  train_ur: [3.0, 4.4, 4.8, 5.1, 5.4, 6.0, 7.3, 10.0]
+  interp_ur: [4.6, 5.55, 6.25, 7.8]
+  # v2: extra training values, largest gaps first (used only by the v2 data ablation)
+  train_ur_extra: [8.65, 4.2, 6.65, 5.7]
+  extrap_ur: [2.6, 11.0]
+  truth:
+    # cycles are converted to time with the nominal fixed-cylinder period 1 / St_ref
+    T1: {kind: constant, ur: 5.55, record_cycles: 45}
+    T2: {kind: step, ur: 4.0, ur_after: 5.85, pre_cycles: 12, post_cycles: 30}
+    T3: {kind: ramp, ur: 4.0, ur_after: 7.0, pre_cycles: 8, ramp_cycles: 30, post_cycles: 8}
+  ramp_update_time: 1.5   # stiffness update interval of the T3 staircase
+  max_settle_time: 450.0  # settling cap of campaign runs, D/U (beating responses below lock-in)
+
+verification:
+  # Fixed cylinder, Re = 100: midpoints of the spread of well-established unconfined
+  # numerical studies tabulated by Qu et al. (2013, Table 1): St 0.164-0.166,
+  # CD 1.318-1.336, RMS CL 0.222-0.235. No blockage correction (ours is 5 %).
+  St_ref: 0.165
+  CD_ref: 1.327
+  CL_rms_ref: 0.2285
+  St_tol: 0.03
+  CD_tol: 0.05
+  CL_rms_tol: 0.05
+  fsi_ur: 5.4             # lock-in case for the free-vibration mesh and time-step check
+  mesh_pair: [medium, fine]     # mesh check at the production time step
+  time_pair: [half, quarter]    # time-step check on the production mesh
+  check_time_level: quarter
+  check_record_cycles: 12       # recording length of the free-vibration check runs
+  check_max_settle_time: 300.0  # settling cap of the check runs, D/U
+  mesh_St_tol: 0.01
+  mesh_CD_tol: 0.02
+  mesh_A_tol: 0.03
+  # Peak A/D, 2D transverse VIV near Re = 100, m* 3 to 10, zeta about 0: 0.49 to 0.60
+  # (Menon and Mittal 2021; Placzek et al. 2009; Singh and Mittal 2005; Leontini et al.
+  # 2006 at Re = 200), widened by +/-10 % for the different m*, Re and DOF of the sources.
+  A_peak_range: [0.44, 0.66]
+  lockin_ratio_tol: 0.1   # |f/f_n - 1| inside lock-in
+  max_non_orth: 70.0
+  max_skewness: 4.0
+
+rom:
+  field: vorticity
+  warmup_steps: 20
+  val_fraction: 0.2       # last fraction of each training run (by time) for validation
+  horizons_cycles: [1, 5, 10, 20, 40]
+  amp_cycles: 10          # y amplitude and frequency errors over the first 10 rollout cycles
+  pod_common_scale: true  # one scale for all POD coefficients (loss ~ field L2 error)
+  pod_energy: 0.999       # 99 % left a validation truncation error of 8.7 % (docs/DECISIONS.md)
+  dmd:
+    mode: nearest         # one fit per training Ur, nearest neighbour at test time
+    rank: 0               # 0: use all POD modes kept
+  lstm:
+    hidden: 96
+    layers: 1
+    lr: 2.0e-3
+    batch: 32
+    tf_epochs: 150
+    ss_epochs: 150
+    seq_len: 40
+    rollout_max: 40
+    weight_decay: 1.0e-6
+    grad_clip: 1.0
+    batches_per_epoch: 40
+    input_noise: 0.02     # Gaussian noise on teacher-forced inputs, scaled units
+    val_every: 10         # epochs between validation rollouts
+    val_steps: 120        # free steps of each validation rollout
+  cae:
+    channels: [8, 16, 32, 32]
+    latent_candidates: [8, 16, 32, 64]
+    latent_slack: 0.05    # smallest d within 5 % of the best validation error
+    epochs: 60
+    lr: 1.0e-3
+    batch: 32
+    snapshot_stride: 2    # every 2nd training snapshot (about 9 per cycle) for the autoencoder (CPU budget)
+
+rom_v2:                   # phase-amplitude ROM (v2), chosen by leave-one-run-out on training runs
+  harmonics: 6
+  kernel: matern          # Matern nu = 1.5 over Ur
+  reference: wake         # phase referenced to the leading shedding POD mode
+  scaled: true            # streamwise coordinate scaled by the response frequency
+  grid: [2.5, 11.5, 0.005]  # Ur table: low, high, step
+
+twin:
+  ensemble: 50
+  ensemble_study: [20, 50, 100]
+  inflation_method: rtps  # relaxation to prior spread; multiplicative diverged (DECISIONS)
+  inflation_grid: [0.0, 0.25, 0.5, 0.75, 0.9]  # RTPS alpha
+  ur_prior_mean: 6.5
+  ur_prior_std: 1.5
+  ur_jitter: 0.01         # random-walk std of Ur per assimilation step (relative)
+  init_spread: 0.1        # initial state perturbation, fraction of the state std
+  sigma_y: 0.01           # displacement noise std, units of D
+  sigma_p_frac: 0.05      # probe noise std as a fraction of the probe RMS
+  probes_default: [2, 3]  # indices into sampling.wake_probes used by T1-T3
+  k_sensors: [1, 2, 4, 8]
+  seeds: 20
+  hidden_update: augmented  # LSTM hidden state is part of the analysed state
+  interval: 0.9           # nominal coverage interval
+  coverage_levels: [0.5, 0.7, 0.8, 0.9, 0.95]
+  spinup_cycles: 5        # coverage and sensing errors exclude the first cycles
+  tuning_run_ur: 5.4      # training run used for inflation tuning
+  tuning_seeds: 5
+  study_seeds: 10         # seeds for the sensor-count and ensemble-size studies
+  probe_alphas: [1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0, 10.0]
+  probe_quad: 12          # principal components used in the quadratic probe features
+  sensor_order: [2, 3, 0, 1, 4, 5, 6, 7]  # k probes = the first k of this list
+  t1_window: [10, 11]     # cycles after the start of T1 used for the T1 gates
+  reconverge_tol: 0.05
+
+twin_v2:                  # v2 filter (both twins); tuned on a stitched training step only
+  ensemble: 100
+  ensemble_study: [20, 50, 100, 200]
+  ur_noise_grid: [0.005, 0.01, 0.02, 0.04]  # relative random-walk step of Ur per snapshot
+  rtps_grid: [0.25, 0.5, 0.75, 0.9]
+  tuning_seeds: 3
+  tuning_runs: [3.0, 5.4]  # training run before and after the stitched step
+  phase_floor: 0.02       # phase noise floor, rad per snapshot (phase-amplitude twin)
+  alpha_rho: 0.99         # amplitude-factor relaxation per snapshot
+  alpha_noise: 0.01
+
+targets:                  # frozen before training; see docs/DECISIONS.md
+  rom_field_err_5: 0.10
+  rom_amp_err: 0.05
+  rom_freq_err_10: 0.02
+  twin_ratio_10: 0.50
+  twin_ur_err_10: 0.05
+  twin_ur_cover: 0.80
+  twin_step_cycles: 10
+  twin_cover_lo: 0.75
+  twin_cover_hi: 0.97
+
+plotting:
+  dpi: 200
