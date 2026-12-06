@@ -559,6 +559,11 @@ def run(ctx: Context) -> dict[str, Any]:
     data = [run_arrays(ctx, rom, lab, c.n_pod_obs) for lab in ctx.groups.train]
     res: dict[str, Any] = {"train_ur": urs, "n_settle": [d["i_rec"] for d in data]}
     # ---- training and penalty selection (training data only)
+    workers = int(ctx.cfg.compute.threads)
+    todo = [("hybrid", float(p)) for p in c.penalty_grid] + [("learned", 0.0)]
+    todo = [j for j in todo if not model_path(ctx, *j).exists()]
+    # each worker trains one model and writes it to the cache (explicit seeds)
+    fork_map(lambda j: get_model(ctx, rom, data, *j)[2]["seconds"], todo, workers)
     sel = []
     for pen in c.penalty_grid:
         _, _, info = get_model(ctx, rom, data, "hybrid", pen)
@@ -583,13 +588,24 @@ def run(ctx: Context) -> dict[str, Any]:
         for k, v in models.items()
     }
     base = read_json(ctx.results / "v2_baseline_v2_12ur.json")
-    workers = int(ctx.cfg.compute.threads)
     cases = list(ctx.groups.interp)
     truths = {n: ctx.series(n) for n in ("T1", "T2", "T3")}
     series_out: dict[str, np.ndarray] = {}
+    pens = {"hybrid": best_pen, "learned": 0.0}
+
+    def enc_file(name: str) -> Any:
+        return ctx.cache_dir / f"e2_{name}_pen{pens[name]:g}_sparse_encoder.pt"
+
+    def train_enc(name: str) -> None:
+        if not enc_file(name).exists():
+            torch.save(
+                train_sparse_encoder(ctx, models[name][0], data).state_dict(), enc_file(name)
+            )
+
+    fork_map(train_enc, list(models), workers)  # sparse-sensor encoders, one per worker
     for name, (model, _, _) in models.items():
         t0 = time.time()
-        enc_path = ctx.cache_dir / f"e2_{name}_sparse_encoder.pt"
+        enc_path = enc_file(name)
         if enc_path.exists():
             enc = avi.Encoder(
                 len(sensor_cols(ctx)),

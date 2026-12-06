@@ -66,7 +66,12 @@ def v2_baseline(ctx: Context, tag: str) -> dict[str, Any]:
     res["amp_err_median"] = float(np.median([r["y"]["amp_err"] for r in ro]))
     res["field_err_5_median"] = float(np.median([r["field_err"][5] for r in ro]))
     log.info("v2 %s rollouts: amp err median %.5f", tag, res["amp_err_median"])
-    tu = B.tune(v2, rom, train)
+    tu_path = ctx.cache_dir / f"v2_tune_{tag}.json"
+    if tu_path.exists():
+        tu = read_json(tu_path)
+    else:
+        tu = B.tune(v2, rom, train)
+        write_json(tu_path, tu)
     q, a = tu["chosen"]["ur_noise"], tu["chosen"]["rtps"]
     res["tuning"] = tu
     truths = {n: ctx.series(n) for n in ("T1", "T2", "T3")}
@@ -116,9 +121,14 @@ def _job(cfg_path: str, job: str) -> Any:
     t0 = time.time()
     if job in TAGS:
         return v2_baseline(ctx, job)
-    if job == "pbdw_toy":
-        return pbdw_toy.run() | {"seconds": time.time() - t0}
-    return vdp_sde_toy.run() | {"seconds": time.time() - t0}
+    path = ctx.cache_dir / f"{job}.json"
+    if path.exists():
+        return read_json(path)
+    out = (pbdw_toy.run() if job == "pbdw_toy" else vdp_sde_toy.run()) | {
+        "seconds": time.time() - t0
+    }
+    write_json(path, out)
+    return out
 
 
 def run(ctx: Context) -> dict[str, Any]:

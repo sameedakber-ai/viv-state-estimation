@@ -275,6 +275,7 @@ def build_summary(ctx: Context) -> dict[str, Any]:
     r["v2_8ur"] = _load(ctx, "v2_baseline_v2_8ur.json")
     r["v2_stored"] = read_json(ROOT / "data" / "v2_stored.json")["values"]
     s: dict[str, Any] = {"frozen_targets_commit": FROZEN_COMMIT, "gates": gates(ctx, r)}
+    s["config"] = dict(ctx.cfg)
     s["comparison"] = comparison(r)
     s["n_gates"] = len(s["gates"])
     s["n_pass"] = sum(g["pass"] for g in s["gates"])
@@ -374,7 +375,8 @@ def render(s: dict[str, Any]) -> dict[Path, str]:
     return {dst: env.get_template(t).render(s=s) for t, dst in DOCS.items() if (tdir / t).exists()}
 
 
-NUM = re.compile(r"(?<![\w.])-?\d+\.\d+")
+NUM = re.compile(r"(?<![\w.])-?\d+\.(\d+)(?:e([-+]?\d+))?")
+SCALES = (1.0, 100.0, 1e3, 1e6)  # fractions shown as %, seconds as ms or microseconds
 
 
 def _numbers(o: Any) -> list[float]:
@@ -406,12 +408,12 @@ def check_docs(ctx: Context) -> list[str]:
             )
     # every decimal number in the generated docs must be a rounding of a summary value
     vals = np.array(_numbers(s))
-    vals = np.concatenate([vals, 100 * vals])
+    vals = np.concatenate([k * vals for k in SCALES])
     for dst, txt in rendered.items():
         for m in NUM.finditer(txt):
             x = float(m.group())
-            d = len(m.group().split(".")[1])
-            if not np.any(np.abs(np.round(vals, d) - x) < 0.5 * 10**-d + 1e-12):
+            half_ulp = 0.5 * 10.0 ** (-len(m.group(1)) + int(m.group(2) or 0))
+            if not np.any(np.abs(vals - x) <= half_ulp * (1 + 1e-9)):
                 bad.append(f"{dst.relative_to(ROOT)}: {m.group()} not found in summary.json")
     return bad
 
