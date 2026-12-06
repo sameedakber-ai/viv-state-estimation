@@ -288,6 +288,7 @@ def build_summary(ctx: Context) -> dict[str, Any]:
         "uv": re.search(r'version:\s*"?(\d+\.\d+\.\d+)', ci).group(1),
     }
     s["timing"] = {k: _seconds(k, r) for k in ("e0", "e1", "e2", "e3", "e4")}
+    s["headline"] = headline(ctx, r)
     s["n_gates"] = len(s["gates"])
     s["n_pass"] = sum(g["pass"] for g in s["gates"])
     s["v2_stored"] = {
@@ -307,6 +308,63 @@ def build_summary(ctx: Context) -> dict[str, Any]:
     for k in ("e0", "e1", "e2", "e3", "e4"):
         s[k] = _slim(k, r[k]) if r[k] else None
     return s
+
+
+def _med(rows: list[dict[str, Any]], key: str) -> float:
+    return float(np.median([x[key] for x in rows]))
+
+
+def headline(ctx: Context, r: dict[str, Any]) -> dict[str, Any]:
+    """Derived numbers quoted in the README (each computed here from the result files)."""
+    from toys.vdp_sde_toy import VdPSettings
+
+    vs = VdPSettings()
+    h: dict[str, Any] = {"vdp": {"particles": vs.pf_particles, "true_sigma": vs.s}}
+    interp = list(ctx.groups.interp)
+    e1 = r.get("e1")
+    if e1:
+        ev = e1["eval"]
+
+        def sel(m: int, p: str, labs: list[str] = interp) -> list[dict[str, Any]]:
+            return [e for e in ev if e["m"] == m and e["placement"] == p and e["label"] in labs]
+
+        mg = ctx.cfg.pbdw.m_gate
+        ratios = [x["greedy"] / x["random_median"] for x in e1["gates"]["greedy_beta"]["rows"]]
+        h["e1"] = {
+            "m": mg,
+            "greedy": _med(sel(mg, "greedy"), "err_noisy_median"),
+            "random": _med(sel(mg, "random"), "err_noisy_median"),
+            "probes": _med(sel(mg, "probes"), "err_noisy_median"),
+            "greedy_m32": _med(sel(32, "greedy"), "err_noisy_median"),
+            "greedy_clean": _med(sel(mg, "greedy"), "err_clean_median"),
+            "by_case": {e["label"]: e["err_noisy_median"] for e in sel(mg, "greedy", interp)},
+            "truth": {
+                e["label"]: e["err_noisy_median"] for e in sel(mg, "greedy", list(ctx.groups.truth))
+            },
+            "n": sel(mg, "greedy")[0]["n"],
+            "beta_ratio_min": float(min(ratios)),
+            "beta_ratio_median": float(np.median(ratios)),
+            "beta_greedy_m8": next(
+                x["greedy"]
+                for x in e1["gates"]["greedy_beta"]["rows"]
+                if x["m"] == mg and x["n"] == sel(mg, "greedy")[0]["n"]
+            ),
+            "beta_random_m8": next(
+                x["random_median"]
+                for x in e1["gates"]["greedy_beta"]["rows"]
+                if x["m"] == mg and x["n"] == sel(mg, "greedy")[0]["n"]
+            ),
+            "effectivity_median": _med(
+                [e for e in ev if e["placement"] == "greedy"], "effectivity_median"
+            ),
+            "bound_holds_min": float(min(e["bound_holds_frac"] for e in ev)),
+            "local": _med(
+                [x for x in e1["local"]["rows"] if x["label"] in interp], "err_noisy_median"
+            ),
+            "pod_energy_n8": e1["pod_energy"][7],
+            "time_us": 1e6 * e1["time_per_reconstruction_s"],
+        }
+    return h
 
 
 def _seconds(k: str, r: dict[str, Any]) -> float | None:

@@ -210,8 +210,9 @@ and makes no performance claim.
   from sparse sensors.
 - **Filter tuning.** The v2 protocol on the stitched training step (Ur 3.0
   then 5.4): grid of the Ur random-walk step and RTPS (v2 grids), 3 seeds,
-  v2 selection rule (lowest Ur error among settings with y coverage in the
-  target band; otherwise the closest to 90 % coverage).
+  v2 selection rule (lowest Ur error among settings with y coverage in
+  [0.75, 0.97], the same band as v2's; otherwise the lowest Ur error plus
+  distance of the coverage from 0.9).
 - **Forecast protocol.** Both models are initialized from the first 40
   snapshots (one window) with the true Ur, then run free: the latent SDE by
   smoothing the window from the sparse sensors and sampling 50 paths; v2 by
