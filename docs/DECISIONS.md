@@ -72,3 +72,37 @@ Verified against Crossref, arXiv and publisher or preprint PDFs:
   Springer, doi:10.1007/978-3-642-03711-5.
 - Akber, DeGroot and Siddiqui (2023), IJTS 191, 108354,
   doi:10.1016/j.ijthermalsci.2023.108354.
+
+## Phase 1: reproduction, toys, frozen targets
+
+- **Frozen targets.** Section `targets` of `configs/default.yaml` (and the toy
+  gates in section `e0`) were frozen in commit
+  cce8503c96f134a27bc5ffc70cbf8d4a30496e5f, before any evaluation of a model
+  of this repository on a test or truth case. Gates stated relative to v2
+  ("v2") compare with the v2 numbers recomputed by E0 with the imported v2
+  code, not with numbers typed in by hand.
+- **v2 baseline.** v2 stores two phase-amplitude configurations: trained on
+  the 8 training values of its plan and on all 12 values. Both are recomputed.
+  The v2 baseline of E2 is the 12-value configuration (the one whose T2 lag
+  8.69 and T3 Ur error 45 % the targets quote). The E3 field gate compares
+  with the better of the two on each scenario (8 values: 30 % and 44 %, the
+  numbers quoted by the targets; 12 values: 32 % and 40 %).
+- **E1 reference number.** The 55 % of the E1 gate is the stored v1 virtual
+  sensing error (POD-LSTM, 8 probes, T1). The v2 phase-amplitude twin with 8
+  probes reaches 14 % on the same task (stored, and recomputed in E0); both
+  are reported next to the PBDW result. The comparison is across sensing
+  modalities: PBDW reads Gaussian-kernel averages of vorticity, the v2 twin
+  reads pressure probes on the cylinder plus y.
+- **Reproduction gate scope.** The gate is on the 12-value configuration
+  (amplitude error at unseen Ur, T2 lag). The other recomputed numbers
+  (field error, coverage, T3 Ur error, virtual sensing, the 8-value
+  configuration) are reported with their relative difference to the stored
+  values, without a gate.
+- **E0 execution.** The four E0 jobs (two v2 baselines, two toys) run in
+  parallel worker processes, one thread each. Results do not depend on the
+  thread count up to floating point summation order.
+- **Toy settings.** Van der Pol toy: encoder hidden width 32 and 2500
+  iterations (first attempt with 64 and 4000 timed out at 1500 s on the
+  shared machine); fixed-lag particle smoother with 20000 particles and lag 40
+  (4 time units) as the reference. Changed before the toy gates were
+  evaluated.
