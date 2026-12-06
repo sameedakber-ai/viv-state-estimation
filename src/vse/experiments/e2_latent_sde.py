@@ -42,7 +42,7 @@ from vdt.rom.rollout import at_horizons, relative_errors
 from vdt.twin.pa_twin import stitch
 from vdt.twin.sensors import SensorSet, noise_std, observe
 from vse import io
-from vse.experiments.common import Context, log, read_json, write_json
+from vse.experiments.common import Context, fork_map, log, read_json, write_json
 from vse.experiments.e0_validate import v2_rom
 from vse.sde import amortized_vi as avi
 from vse.sde import viv
@@ -479,29 +479,30 @@ def tune_filter(ctx: Context, lm: LatentModel, urs: list[float]) -> dict[str, An
     sc = stitch(a, b)
     sens = default_sensors(v2)
     f = ctx.cfg.sde.filter
+
+    def one(job: tuple[float, float, int]) -> tuple[float, float]:
+        q, al, i = job
+        o = run_filter(lm, sc, sens, filter_settings(ctx, urs, q, al), v2.seed + 7919 * i + 29)
+        m = spinup_mask(o, a.period, v2.twin.spinup_cycles)
+        after = np.arange(len(o.ts)) >= len(a)
+        err = float(np.mean(np.abs(o.ur_mean[after] - o.ur_true[after]) / o.ur_true[after]))
+        return coverages(o, m, sens)["y"], err
+
+    grid = [(q, al) for q in f.ur_noise_grid for al in f.rtps_grid]
+    jobs = [(q, al, i) for q, al in grid for i in range(f.tuning_seeds)]
+    res = dict(zip(jobs, fork_map(one, jobs, int(ctx.cfg.compute.threads)), strict=True))
     rows = []
-    for q in f.ur_noise_grid:
-        for al in f.rtps_grid:
-            errs, covs = [], []
-            for i in range(f.tuning_seeds):
-                o = run_filter(
-                    lm, sc, sens, filter_settings(ctx, urs, q, al), v2.seed + 7919 * i + 29
-                )
-                m = spinup_mask(o, a.period, v2.twin.spinup_cycles)
-                covs.append(coverages(o, m, sens)["y"])
-                after = np.arange(len(o.ts)) >= len(a)
-                errs.append(
-                    float(np.mean(np.abs(o.ur_mean[after] - o.ur_true[after]) / o.ur_true[after]))
-                )
-            rows.append(
-                {
-                    "ur_noise": q,
-                    "rtps": al,
-                    "cov_y": float(np.mean(covs)),
-                    "ur_err_after": float(np.mean(errs)),
-                }
-            )
-            log.info("E2 filter tuning %s", rows[-1])
+    for q, al in grid:
+        r = [res[(q, al, i)] for i in range(f.tuning_seeds)]
+        rows.append(
+            {
+                "ur_noise": q,
+                "rtps": al,
+                "cov_y": float(np.mean([x[0] for x in r])),
+                "ur_err_after": float(np.mean([x[1] for x in r])),
+            }
+        )
+        log.info("E2 filter tuning %s", rows[-1])
     tg = ctx.cfg.targets
     ok = [r for r in rows if tg.e2_cov_y_lo <= r["cov_y"] <= tg.e2_cov_y_hi]
     best = (
@@ -582,6 +583,7 @@ def run(ctx: Context) -> dict[str, Any]:
         for k, v in models.items()
     }
     base = read_json(ctx.results / "v2_baseline_v2_12ur.json")
+    workers = int(ctx.cfg.compute.threads)
     cases = list(ctx.groups.interp)
     truths = {n: ctx.series(n) for n in ("T1", "T2", "T3")}
     series_out: dict[str, np.ndarray] = {}
@@ -611,10 +613,13 @@ def run(ctx: Context) -> dict[str, Any]:
         sm_rows = []
         for lab in dict.fromkeys([*cases, *truths]):
             s = ctx.series(lab)
-            per = [
-                smooth_case(ctx, model, enc, s, truth_seed(ctx.v2, i))
-                for i in range(ctx.v2.twin.seeds)
-            ]
+            per = fork_map(
+                lambda i, s=s, enc=enc, model=model: smooth_case(
+                    ctx, model, enc, s, truth_seed(ctx.v2, i)
+                ),
+                list(range(ctx.v2.twin.seeds)),
+                workers,
+            )
             sm_rows.append(
                 {
                     "label": lab,
@@ -633,7 +638,13 @@ def run(ctx: Context) -> dict[str, Any]:
         fc = []
         for lab in cases:
             s = ctx.series(lab)
-            per = [forecast_case(ctx, model, enc, rom, s, truth_seed(ctx.v2, i)) for i in range(5)]
+            per = fork_map(
+                lambda i, s=s, enc=enc, model=model: forecast_case(
+                    ctx, model, enc, rom, s, truth_seed(ctx.v2, i)
+                ),
+                list(range(5)),
+                workers,
+            )
             fc.append(
                 {
                     "label": lab,
@@ -655,15 +666,13 @@ def run(ctx: Context) -> dict[str, Any]:
         lm = latent_filter_model(ctx, model)
         tu = tune_filter(ctx, lm, urs)
         q, al = tu["chosen"]["ur_noise"], tu["chosen"]["rtps"]
-        R = model.decoder.R.detach().numpy()
-        hook = field_hook_for(rom, R)
         fset = filter_settings(ctx, urs, q, al)
+        # fields of the latent filter are evaluated in E3 (with and without PBDW)
         ev = evaluate_scenarios(
             ctx.v2,
             truths,
-            lambda s, sens, seed, lm=lm, fs=fset, hook=hook: run_filter(
-                lm, s, sens, fs, seed, field_hook=hook, mask=rom.pod.mask
-            ),
+            lambda s, sens, seed, lm=lm, fs=fset: run_filter(lm, s, sens, fs, seed),
+            workers=workers,
         )
         outs = ev.pop("_outputs")
         for sc_name, lst in outs.items():

@@ -74,7 +74,9 @@ def run(ctx: Context) -> dict[str, Any]:
     lm = E2.latent_filter_model(ctx, model)
     fq, fa = (e2["hybrid"]["filter"]["tuning"]["chosen"][k] for k in ("ur_noise", "rtps"))
     R = model.decoder.R.detach().numpy()
-    truths = {n: ctx.series(n) for n in ("T1", "T2", "T3")}
+    scen = ("T1", "T2", "T3")
+    names = tuple(dict.fromkeys([*scen, *ctx.groups.interp]))  # T1 is the unseen Ur 5.55
+    truths = {n: ctx.series(n) for n in names}
     tw = ctx.v2.twin
     cells: dict[str, Any] = {}
     series: dict[str, np.ndarray] = {}
@@ -114,21 +116,24 @@ def run(ctx: Context) -> dict[str, Any]:
             out["band_k"], out["band_lo"], out["band_hi"] = ks, np.array(lo), np.array(hi)
         return out
 
-    # ---- v2 twin with captured fields
-    v2_post: dict[str, list] = {n: [] for n in truths}
+    workers = int(c.compute.threads)
 
+    def posts_of(ev: dict[str, Any]) -> dict[str, list]:
+        """Per-seed field summaries (computed in the workers), removed from the rows."""
+        return {n: [r.pop("post") for r in ev[n]["rows"]] for n in names}
+
+    # ---- v2 twin with captured fields
     def run_v2(s, sens, seed):
         store: list[np.ndarray] = []
         with capture_v2_fields(store):
             o = B.run_twin(ctx.v2, rom, urs, s, sens, seed, q2, a2)
-        p = post("v2", o, np.stack(store), s, seed)
-        v2_post[s.label].append(p)
+        o.extra["post"] = post("v2", o, np.stack(store), s, seed)
         return o
 
-    ev_v2 = evaluate_scenarios(ctx.v2, truths, run_v2)
+    ev_v2 = evaluate_scenarios(ctx.v2, truths, run_v2, names=names, workers=workers)
     ev_v2.pop("_outputs")
+    v2_post = posts_of(ev_v2)
     # ---- hybrid latent-SDE twin, members kept for the bands (seed 0 only)
-    hy_post: dict[str, list] = {n: [] for n in truths}
     hook = E2.field_hook_for(rom, R)
 
     def run_hy(s, sens, seed):
@@ -151,13 +156,15 @@ def run(ctx: Context) -> dict[str, Any]:
         o.extra["field_seconds"] = (time.perf_counter() - t0) / len(mem)
         p = post("hybrid", o, fields, s, seed, members=mem if keep else None)
         p["wall"] = o.wall_per_step + o.extra["field_seconds"]
+        p["pbdw_step"] = pbdw_time[-1]
         o.extra["members"] = None
-        hy_post[s.label].append(p)
+        o.extra["post"] = p
         return o
 
-    ev_hy = evaluate_scenarios(ctx.v2, truths, run_hy)
+    ev_hy = evaluate_scenarios(ctx.v2, truths, run_hy, names=names, workers=workers)
     outs = ev_hy.pop("_outputs")
-    t_pbdw = float(np.median(pbdw_time))
+    hy_post = posts_of(ev_hy)
+    t_pbdw = float(np.median([p["pbdw_step"] for n in names for p in hy_post[n]]))
     dt = float(truths["T1"].dt)
     for name in truths:
         for cell, posts, ev in (("v2", v2_post, ev_v2), ("hybrid", hy_post, ev_hy)):
@@ -169,7 +176,12 @@ def run(ctx: Context) -> dict[str, Any]:
                 "y_rmse": ev[name]["y_rmse_median"],
                 "ur": {
                     k: ev[name][k]
-                    for k in ("ur_err_median", "ur_track_err_median", "lag_median_cycles")
+                    for k in (
+                        "ur_err_median",
+                        "ur_contains_frac",
+                        "ur_track_err_median",
+                        "lag_median_cycles",
+                    )
                     if k in ev[name]
                 },
             }
@@ -210,9 +222,9 @@ def run(ctx: Context) -> dict[str, Any]:
         },
         "v2_8ur_field_err": {
             n: read_json(ctx.results / "v2_baseline_v2_8ur.json")["truth"][n]["field_err_twin"]
-            for n in truths
+            for n in scen
         },
-        "v2_12ur_field_err": {n: base["truth"][n]["field_err_twin"] for n in truths},
+        "v2_12ur_field_err": {n: base["truth"][n]["field_err_twin"] for n in scen},
         "v2_field_err_recomputed_here": {n: cells["v2"][n]["field_err_bg"] for n in truths},
     }
     tg = c.targets

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+import multiprocessing as mp
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -20,6 +22,38 @@ from vse.spaces import GridSpace
 
 log = logging.getLogger("vse")
 ROOT = Path(__file__).resolve().parents[3]
+
+
+_FN: Callable[[Any], Any] | None = None
+_ITEMS: list[Any] = []
+
+
+def _init_worker() -> None:
+    threadpool_limits(1)
+    torch.set_num_threads(1)
+
+
+def _call(i: int) -> Any:
+    assert _FN is not None
+    return _FN(_ITEMS[i])
+
+
+def fork_map(fn: Callable[[Any], Any], items: list[Any], workers: int) -> list[Any]:
+    """[fn(x) for x in items] in ``workers`` forked single-thread processes (order kept).
+
+    Fork (not spawn) so that closures and the loaded data are inherited without
+    pickling; only the results are sent back. Each call must be independent and
+    seeded explicitly, so the result does not depend on ``workers``.
+    """
+    global _FN, _ITEMS
+    if workers <= 1 or len(items) <= 1:
+        return [fn(x) for x in items]
+    _FN, _ITEMS = fn, list(items)
+    try:
+        with mp.get_context("fork").Pool(workers, initializer=_init_worker) as pool:
+            return pool.map(_call, range(len(_ITEMS)), chunksize=1)
+    finally:
+        _FN, _ITEMS = None, []
 
 
 def write_json(path: Path, obj: Any) -> None:

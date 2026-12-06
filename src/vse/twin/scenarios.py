@@ -42,6 +42,7 @@ def evaluate_scenarios(
     keep: int = 1,
     seeds: int | None = None,
     names: tuple[str, ...] = ("T1", "T2", "T3"),
+    workers: int = 1,
 ) -> dict[str, Any]:
     """Per-seed twin runs on the truth scenarios and the v2 metrics.
 
@@ -49,20 +50,40 @@ def evaluate_scenarios(
     median field error after the spin-up, T1 Ur error and containment, T2
     re-convergence lag, T2 and T3 Ur tracking error, median wall time per step;
     and ``_outputs``: the first ``keep`` twin outputs of each scenario.
+
+    A name that is not a v2 truth scenario (an unseen-Ur run at constant Ur)
+    is scored like T1 without the T1 window: Ur error and containment of the
+    90 % interval, averaged after the spin-up.
+
+    ``workers`` > 1 runs the (scenario, seed) twin runs in forked processes
+    (``vse.experiments.common.fork_map``); each run is seeded explicitly. A
+    twin output may carry ``extra["post"]`` (any picklable summary computed
+    by ``run_fn``); it is kept in the per-seed rows.
     """
+    from vse.experiments.common import fork_map
+
     tw = v2.twin
     sens = default_sensors(v2)
     t_specs = {s.label: s for s in campaign_specs(v2)["truth"]}
     n_seeds = tw.seeds if seeds is None else seeds
     res: dict[str, Any] = {}
     kept: dict[str, list[TwinOutput]] = {}
+    jobs = [(name, i) for name in names for i in range(n_seeds)]
+
+    def one(job: tuple[str, int]) -> TwinOutput:
+        o = run_fn(truths[job[0]], sens, truth_seed(v2, job[1]))
+        if job[1] >= keep and o.extra is not None:
+            o.extra.pop("members", None)
+        return o
+
+    outs = dict(zip(jobs, fork_map(one, jobs, workers), strict=True))
     for name in names:
-        s, spec = truths[name], t_specs[name]
+        s, spec = truths[name], t_specs.get(name)
         T = s.period
         rows = []
         kept[name] = []
         for i in range(n_seeds):
-            o = run_fn(s, sens, truth_seed(v2, i))
+            o = outs[(name, i)]
             if i < keep:
                 kept[name].append(o)
             m = spinup_mask(o, T, tw.spinup_cycles)
@@ -72,7 +93,16 @@ def evaluate_scenarios(
                 "field_err_after_spinup": float(np.nanmean(o.field_err[m])),
                 "y_rmse_after_spinup": float(np.sqrt(np.mean((o.y_mean[m] - o.y_true[m]) ** 2))),
             }
-            if name == "T1":
+            if o.extra is not None and "post" in o.extra:
+                row["post"] = o.extra["post"]
+            if spec is None:
+                row |= {
+                    "ur_err": float(np.mean(np.abs(o.ur_mean[m] - s.ur[m]) / s.ur[m])),
+                    "ur_contains": float(
+                        np.mean((o.ur_lo[m] <= s.ur[m]) & (s.ur[m] <= o.ur_hi[m]))
+                    ),
+                }
+            elif name == "T1":
                 wm = window(o.ts, o.ts[0], T, *tw.t1_window)
                 k10 = int(np.argmin(np.abs(o.ts - (o.ts[0] + tw.t1_window[0] * T))))
                 row |= {
@@ -102,7 +132,7 @@ def evaluate_scenarios(
         if name == "T2":
             d["lag_median_cycles"] = float(np.median([r["lag_cycles"] for r in rows]))
             d["lag_reconverged_frac"] = float(np.mean([np.isfinite(r["lag_cycles"]) for r in rows]))
-        if name != "T1":
+        if spec is not None and name != "T1":
             d["ur_track_err_median"] = float(np.median([r["ur_track_err"] for r in rows]))
         else:
             d["ur_err_median"] = float(np.median([r["ur_err"] for r in rows]))

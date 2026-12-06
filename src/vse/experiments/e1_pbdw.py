@@ -105,8 +105,7 @@ def validation_error(st: Setup, centres: np.ndarray, n: int, xi: float) -> float
     S = st.ctx.space
     est = st.estimator(centres, n, xi)
     errs = []
-    for j, (_, Uv) in enumerate(st.val_runs):
-        U = Uv.T
+    for j, (_, U) in enumerate(st.val_runs):
         y, _ = noisy(np.asarray(est.L @ U), st.c.noise_frac, VAL_SEED_OFFSET + j)
         errs.append(rel_err(S, est.estimate(y), U))
     return float(np.median(np.concatenate(errs)))
