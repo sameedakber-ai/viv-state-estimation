@@ -300,4 +300,13 @@ under a minute.
 - S. Akber, C. T. DeGroot and K. Siddiqui (2023). IJTS 191, 108354.
   doi:10.1016/j.ijthermalsci.2023.108354.
 
-<!-- Acknowledgements and tooling note: to be written by the author -->
+## Acknowledgements
+
+The flow data come from [viv-digital-twin](https://github.com/sameedakber-ai/viv-digital-twin),
+computed with OpenFOAM. This repository is written in Python and uses
+PyTorch (latent SDE, amortized variational inference), NumPy and SciPy
+(PBDW, linear algebra, sparse sensor functionals), scikit-learn, pandas,
+Matplotlib (figures), Jinja2 (generated docs), PyYAML, Typer (command-line
+interface) and threadpoolctl. The environment is managed with uv; code
+quality is checked with Ruff and pytest; continuous integration runs on
+GitHub Actions.
