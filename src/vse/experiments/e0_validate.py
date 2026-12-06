@@ -15,6 +15,9 @@ The recomputed v2 results are the baseline of E1 to E3 (results/v2_baseline_*.js
 from __future__ import annotations
 
 import time
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -102,8 +105,29 @@ def v2_baseline(ctx: Context, tag: str) -> dict[str, Any]:
     return res
 
 
+def _job(cfg_path: str, job: str) -> Any:
+    """One E0 job in a single-threaded worker process."""
+    import torch
+    from threadpoolctl import threadpool_limits
+
+    threadpool_limits(1)
+    torch.set_num_threads(1)
+    ctx = Context(Path(cfg_path))
+    t0 = time.time()
+    if job in TAGS:
+        return v2_baseline(ctx, job)
+    if job == "pbdw_toy":
+        return pbdw_toy.run() | {"seconds": time.time() - t0}
+    return vdp_sde_toy.run() | {"seconds": time.time() - t0}
+
+
 def run(ctx: Context) -> dict[str, Any]:
     cfg = ctx.cfg
+    jobs = ["v2_8ur", "v2_12ur", "vdp_toy", "pbdw_toy"]
+    workers = int(cfg.compute.threads)
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as ex:
+        futs = {j: ex.submit(_job, str(ctx.cfg_path), j) for j in jobs}
+        done = {j: f.result() for j, f in futs.items()}
     out: dict[str, Any] = {}
     bad = io.verify_manifest(ctx.data, ROOT / "data" / "MANIFEST.sha256")
     out["manifest_mismatches"] = bad
@@ -113,7 +137,7 @@ def run(ctx: Context) -> dict[str, Any]:
     tol = cfg.e0.repro_rel_tol
     repro = {}
     for tag in TAGS:
-        b = v2_baseline(ctx, tag)
+        b = done[tag]
         s = stored[tag]
         pairs = {
             "amp_err_median": (b["amp_err_median"], s["e1_phase_amp_interp_amp_err_median"]),
@@ -143,12 +167,8 @@ def run(ctx: Context) -> dict[str, Any]:
         "v2_amp_err": g12["amp_err_median"]["rel_diff"] <= tol,
         "v2_T2_lag": g12["T2_lag_median_cycles"]["rel_diff"] <= tol,
     }
-    t0 = time.time()
-    pt = pbdw_toy.run()
-    out["pbdw_toy"] = pt | {"seconds": time.time() - t0}
-    t0 = time.time()
-    vt = vdp_sde_toy.run()
-    out["vdp_toy"] = vt | {"seconds": time.time() - t0}
+    pt, vt = done["pbdw_toy"], done["vdp_toy"]
+    out["pbdw_toy"], out["vdp_toy"] = pt, vt
     out["gates"] |= {f"pbdw_{k}": bool(v) for k, v in pt["gates"].items()}
     out["gates"] |= {f"vdp_{k}": bool(v) for k, v in vt["pass"].items()}
     out["all_pass"] = all(out["gates"].values())
