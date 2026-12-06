@@ -243,3 +243,32 @@ and makes no performance claim.
   plus the v2 representation error (fit residual) per channel; field
   sensors: 5 % noise plus the E1 eps spread uniformly. Central differences
   with step 0.01.
+
+## Phase 3 to 5: outcomes and reporting
+
+- **One evaluation per frozen configuration.** E2 and E3 were run once on
+  T1 to T3 and the unseen-Ur cases with the configuration of commit
+  `cce8503`. All E2 gates failed and the E3 T2 gate failed; nothing was
+  retuned afterwards.
+- **Run order.** E3 started while the fully learned part of E2 (its
+  smoothing and filter evaluation) was still running. E3 uses only the
+  hybrid model, its sparse-sensor encoder and its tuned filter settings,
+  which were final at that point; the learned results do not enter E3.
+- **Timing.** E3 timings come from runs that shared the 3 threads with E2.
+  The real-time factor is therefore a lower bound on what an idle machine
+  gives; the gate (RTF above 1) passes with a wide margin either way.
+- **Post hoc analyses** (added after seeing results, labelled in the docs):
+  the physical reading of the learned correction (Figure 4c to 4f and the
+  "What the hybrid learned" paragraph); the comparison of the Cramer-Rao
+  bound with the empirical smoother errors (Figure 6b); the band summaries
+  of E4 in the README (maximum bound below, inside and above lock-in); the
+  smallest and largest correction size quoted in the README.
+- **Number check.** `vse check-docs` compares every decimal number in the
+  generated README and RESULTS_SUMMARY with the values in
+  `results/summary.json` (up to rounding, also as percent and in milli and
+  micro units). The References section is excluded: DOIs and arXiv
+  identifiers are not results.
+- **Figures.** Only layout changed after the first full render (legend
+  placement, log scale in Figure 3a, minor tick labels in Figure 2a, the
+  pipeline box of Figure 1 no longer mentions an a posteriori bound, which
+  E3 does not compute). No data changed.

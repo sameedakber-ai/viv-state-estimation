@@ -49,3 +49,67 @@ estimated Ur; this is what E3 builds on. The a posteriori bound held on every
 evaluated snapshot (median effectivity {{ h1.effectivity_median | f(1) }},
 conservative). One reconstruction with the assembled operator takes
 {{ h1.time_us | f(0) }} microseconds.
+
+{% set g2 = s.e2.gates -%}
+{% set hf = s.e2.hybrid.filter -%}
+**Hybrid latent SDE (E2).** Both latent SDEs fit the training data about
+equally well (validation ELBO per observation: hybrid
+{{ s.e2.training.hybrid.val_elbo_per_obs | f(3) }}, fully learned
+{{ s.e2.training.learned.val_elbo_per_obs | f(3) }}; the penalty chosen on
+validation data is lambda = {{ s.e2.penalty_selection.chosen | g }}). On the v2
+scenarios, with the v2 sensors (y and probes 2, 3), noise and seeds, the
+hybrid filter does not improve on v2:
+the T2 re-convergence lag is {{ g2.T2_lag.value | f(1) }} cycles (v2
+{{ g2.T2_lag.v2 | f(1) }});
+y coverage of the 90 % interval is {{ g2.T1_cov_y.value | pct(2) }} on T1 and
+{{ g2.T2_cov_y.value | pct(0) }} on T2 (v2 {{ g2.T1_cov_y.v2 | pct(2) }} and
+{{ g2.T2_cov_y.v2 | pct(0) }}; target band {{ s.config.targets.e2_cov_y_lo | pct(0) }} to
+{{ s.config.targets.e2_cov_y_hi | pct(0) }});
+the T3 Ur tracking error is {{ g2.T3_ur_err.value | pct(0) }} (v2
+{{ g2.T3_ur_err.v2 | pct(0) }}). In forecasts from one window of sparse
+readings with the true Ur, the envelope error at the lock-in edges is
+{{ g2["envelope_interp_ur4.60"].value | f(3) }} at Ur 4.6 and
+{{ g2["envelope_interp_ur7.80"].value | f(3) }} at 7.8, against v2's
+{{ g2["envelope_interp_ur4.60"].v2 | f(3) }} and
+{{ g2["envelope_interp_ur7.80"].v2 | f(3) }}.
+{% include "findings_e2_post_hoc.md.j2" %}
+
+{% set c3 = s.e3.cells -%}
+{% set g3 = s.e3.gates -%}
+**Combined twin (E3).** PBDW with {{ s.e3.pbdw.m }} greedy vorticity sensors
+on top of either twin's background field (n = {{ s.e3.pbdw.n }}) lowers the
+field error on the transient scenarios: on T3 from
+{{ c3.hybrid.T3.field_err_bg | pct(0) }} to {{ c3.hybrid.T3.field_err_pbdw | pct(0) }}
+(hybrid) and from {{ c3.v2.T3.field_err_bg | pct(0) }} to
+{{ c3.v2.T3.field_err_pbdw | pct(0) }} (v2). It does not help at steady state
+(T1: {{ c3.v2.T1.field_err_bg | pct(0) }} to {{ c3.v2.T1.field_err_pbdw | pct(0) }}
+for v2) and it hurts at the lock-in edges, where the global POD space is
+poor (Ur 4.6: {{ c3.v2["interp_ur4.60"].field_err_bg | pct(0) }} to
+{{ c3.v2["interp_ur4.60"].field_err_pbdw | pct(0) }} for v2). The hybrid
+background is better than v2's at Ur 6.25
+({{ c3.hybrid["interp_ur6.25"].field_err_bg | pct(0) }} against
+{{ c3.v2["interp_ur6.25"].field_err_bg | pct(0) }}) and 7.8, and worse on T1
+to T3 and at 4.6.
+Gates: on T2 the combined twin reaches {{ g3.T2_field_err.value | pct(1) }}
+against the best v2 cell's {{ g3.T2_field_err.v2_best | pct(1) }} (fail); on T3
+{{ g3.T3_field_err.value | pct(1) }} against {{ g3.T3_field_err.v2_best | pct(1) }}
+(pass, by a small margin). The combined twin
+runs {{ g3.rtf.value | f(1) }} times faster than real time for D = 1 m and
+U = 1 m/s (one PBDW correction takes {{ (1e3 * s.e3.timing.pbdw_step) | f(2) }} ms;
+the latent-SDE ensemble step dominates). Timings were measured on a shared
+machine with other jobs running, so they are upper bounds.
+
+{% set h4 = s.headline.e4 -%}
+**Identifiability of Ur (E4).** The Cramer-Rao bound on sd(Ur)/Ur over a
+{{ s.e4.window_cycles }}-cycle window, with the phase and amplitude of the
+oscillators as nuisance parameters, separates three regimes (Figure 6).
+Inside the lock-in grid points (Ur {{ h4.lock_lo }} to {{ h4.lock_hi }}) every
+sensor set identifies Ur well (at most {{ h4["inside_y"] | pct(1) }} from y
+alone). Below lock-in y alone is nearly blind to Ur (up to
+{{ h4["below_y"] | pct(0) }}), and above it too (up to {{ h4["above_y"] | pct(0) }}):
+the structure barely moves and its frequency follows the wake, not Ur. Two
+pressure probes bring the bound below {{ h4["below_y+probes23"] | pct(1) }}
+everywhere below lock-in. The bound is far below the errors the estimators
+achieve (Ur error {{ s.e4.smoother_ur[0].ur_err | pct(0) }} at Ur
+{{ s.e4.smoother_ur[0].ur }} for the hybrid smoother): the limit is the model
+error, not the information in the readings.

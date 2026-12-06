@@ -1,0 +1,25 @@
+The fully learned model reaches y coverage in the target band on T2 and T3
+({{ s.e2.learned.filter.T2.coverage.y | pct(0) }} and
+{{ s.e2.learned.filter.T3.coverage.y | pct(0) }}) but re-converges even more
+slowly ({{ s.e2.learned.filter.T2.lag_median_cycles | f(1) }} cycles), and its
+forecasts lose the amplitude for many cycles (Figure 4a, b).
+
+*What the hybrid learned (post hoc, interpretation labelled as such).* The
+correction is smallest at the centre of lock-in
+({{ s.headline.e2.corr_min | pct(0) }} of the known drift on the limit cycle at
+Ur {{ s.headline.e2.corr_min_ur }}) and largest outside it
+({{ s.headline.e2.corr_max | pct(0) }} at Ur {{ s.headline.e2.corr_max_ur }}),
+where the periodic v2 model is least adequate (Figure 4f). Its radial part
+for the structure amplitude varies like the sine of the relative phase of
+structure and wake (Figure 4d), the shape of the power transferred from the
+lift to the cylinder; its tangential part is mostly negative and decreases
+through zero near zero relative phase (Figure 4e), which pulls the phase
+back towards a fixed point, as in a phase-locking (Adler) equation; v2
+imposes the locking by construction (phi_y = phi_w). Speculation: these are the two
+mechanisms of lock-in, learned from data, but the toy result above shows that
+the correction is identified only up to the bias of the diagonal posterior,
+so its magnitude should not be read quantitatively. On the T2 step (Figure
+5) both twins start on a wrong branch below lock-in (true Ur 4.0); the hybrid
+estimate is closer to it, but after the step the hybrid stays on the
+small-amplitude branch much longer than v2 before jumping to lock-in, which
+is the lag above.
