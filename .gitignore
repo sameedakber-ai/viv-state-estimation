@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+# imported VIV data (release asset; see data/README.md and data/MANIFEST.sha256)
+data/viv/
+# large intermediate outputs
+results/cache/
+*.tmp
+# brief used to set up the project (kept out of the repository)
+BRIEF.md
+*Zone.Identifier
+*:mshield
+*.log

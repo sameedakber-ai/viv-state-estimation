@@ -1,0 +1,9 @@
+viv-state-estimation
+Copyright (c) 2026 Sameed Akber. MIT licence (LICENSE).
+
+src/vdt is an unchanged copy of the vdt package of viv-digital-twin
+(same author, MIT licence); see src/vdt/PROVENANCE.md.
+
+No third-party source code is included. The official code releases of the
+latent-SDE papers cited in README.md are GPL-3.0 and are not used
+(docs/DECISIONS.md).
