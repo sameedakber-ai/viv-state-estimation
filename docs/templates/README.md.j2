@@ -1,0 +1,152 @@
+{%- set g = s.gates -%}
+{%- set e1 = s.e1 -%}{%- set e2 = s.e2 -%}{%- set e3 = s.e3 -%}{%- set e4 = s.e4 -%}
+# viv-state-estimation
+
+State estimation for vortex-induced vibration (VIV) of a cylinder: a
+reduced-basis field estimator (PBDW) for the wake and a latent stochastic
+differential equation, trained by amortized variational inference, that
+learns the dynamics a periodic model misses. A proof of concept on 2D
+laminar CFD data (Re = 100, mass ratio 10).
+
+This builds on [viv-digital-twin](https://github.com/sameedakber-ai/viv-digital-twin)
+(v2 below) and reuses its data, its scenarios and its metric code; no new CFD
+was run.
+
+## Motivation
+
+The v2 twin pairs a phase-amplitude reduced model with an ensemble Kalman
+filter. Its model is periodic at each reduced velocity Ur, so it cannot
+represent beating at the edges of lock-in or the transient after a change of
+flow speed. Its predictive uncertainty is miscalibrated (90 % intervals cover
+{{ s.v2_stored.e2_pa_coverage_y.T1 | pct(0) }} of the T1 readings and
+{{ s.v2_stored.e2_pa_coverage_y.T2 | pct(0) }} of the T2 readings), and its
+wake field from sparse probes is poor. This repository tests two remedies:
+learning the missing dynamics as a regularized correction to the known v2
+drift (variational inference for latent SDEs), and reconstructing the field
+with a stable, error-estimated reduced-basis method (parametrized-background
+data-weak, PBDW).
+
+## Headline: the combined twin on the step (T2) and the ramp (T3)
+
+![Figure 5](results/figures/fig5_combined_twin.png)
+
+{{ s.n_pass }} of {{ s.n_gates }} gates pass. Targets were frozen before any
+test or truth evaluation (commit `{{ s.frozen_targets_commit[:7] }}`); v2
+values are recomputed with the imported v2 code.
+
+| exp | gate | target | this repo | v2 | result |
+|---|---|---|---|---|---|
+{% for x in g -%}
+| {{ x.exp }} | {{ x.gate }} | {{ x.target }} | {{ "" if x.value is none else x.value | g }} | {{ "" if x.v2 is none else x.v2 | g }} | {{ x.pass | yn }} |
+{% endfor %}
+Full tables: [docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md). Shared
+metrics side by side: [Figure 7](results/figures/fig7_comparison.png).
+
+## Findings
+
+{% include "findings.md.j2" %}
+
+## What was done
+
+- **E0.** Data import with SHA-256 manifest; v2 reproduction gate; a PBDW toy
+  (advection-diffusion) and a latent-SDE toy (stochastic Van der Pol with one
+  drift term removed and learned) against a particle smoother.
+- **E1.** PBDW on the wake vorticity: L2 inner product on the masked grid,
+  Gaussian-kernel sensors, POD backgrounds n in {2, 4, 8, 16, 32}, a local
+  (parametric) background, m in {2, 4, 8, 16, 32}; v1 probe locations,
+  random placements and the worst-case OMP greedy; Tikhonov regularization
+  tuned on training data.
+- **E2.** Latent SDE with interpretable coordinates (wake and structure
+  oscillators, residual) and Ur as an input: fully learned, and hybrid (v2
+  drift plus a penalized, phase-equivariant correction). Smoothing and an
+  EnKF from y and two probes, against the v2 twin.
+- **E3.** Combined twin: the latent-SDE filter gives a background field at
+  each step; PBDW with 8 field sensors corrects it; members give the bands.
+  A 2 x 2 design (v2 or hybrid, with or without PBDW) separates the two
+  contributions.
+- **E4.** Cramer-Rao bound on Ur against Ur for five sensor sets.
+
+Details: [docs/METHODS.md](docs/METHODS.md); reading order of the code:
+[docs/WALKTHROUGH.md](docs/WALKTHROUGH.md); every choice and deviation:
+[docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Reproduce
+
+Prerequisites: Linux, [uv](https://docs.astral.sh/uv/) {{ s.env.uv }} or later,
+Python {{ s.env.python }}, the GitHub CLI (`gh`, to download the data release asset), about
+2 GB of disk. CPU only.
+
+```bash
+make sync      # pinned environment (uv.lock)
+make data      # download the imported data and check SHA-256 (or V2_REPO=path make data)
+make all       # E0 to E4 and the report
+make test      # unit tests and toy checks (no VIV data needed)
+```
+
+`make report` regenerates figures, `results/summary.json`, this README and
+`docs/RESULTS_SUMMARY.md`; `make check-docs` verifies that the numbers in both
+match the summary. Run times on 3 CPU threads (shared machine): E0
+{{ (s.timing.e0 / 60) | f(0) }} min, E1 {{ (s.timing.e1 / 60) | f(0) }} min, E2
+{{ (s.timing.e2 / 60) | f(0) }} min, E3 {{ (s.timing.e3 / 60) | f(0) }} min, E4
+under a minute.
+
+## Limitations
+
+- The truth is synthetic: CFD runs of the same solver, unseen by any model.
+  There is no model-form error on the truth side, and sensor noise is
+  synthetic.
+- 2D laminar flow at Re = 100; no turbulence, no 3D effects.
+- The loose fluid-structure coupling of viv-digital-twin biases the
+  amplitude at lock-in by about 10 %; every model here inherits it.
+- PBDW uses the L2 inner product and Gaussian kernels of width
+  {{ s.config.pbdw.sensor_sigma }} D (one grid spacing); results depend on
+  both choices. The a posteriori bound uses a background error eps estimated
+  on training data, so it is a bound only as far as that estimate holds.
+- The variational posterior is a Gaussian Markov process with diagonal
+  covariance, one sample per step, and an amortized encoder: its
+  uncertainty is an approximation and can be overconfident.
+- Few training values of Ur at the lock-in edges (4.2, 4.4, 4.8 and 7.3,
+  8.65); the edge cases 4.6 and 7.8 are interpolation between them.
+- The official latent-SDE code is GPL-3.0 and was not used; the method was
+  implemented from the papers and validated on the toy only.
+
+## Next steps
+
+- Real sensor data (wind or water tunnel), with model-form error on the
+  truth side.
+- Turbulent and 3D wakes, where a global background space needs many more
+  modes.
+- Adaptive PBDW with an estimate of the model error (eps) updated online.
+- Online amortized inference: an encoder that runs as a filter.
+- Sensor placement for the identifiability of Ur, not only for field
+  stability.
+
+## References
+
+- K. Course and P. B. Nair (2023). State estimation of a physical system with
+  unknown governing equations. Nature 622, 261-267.
+  doi:10.1038/s41586-023-06574-8.
+- K. Course and P. B. Nair (2023). Amortized reparametrization: efficient and
+  scalable variational inference for latent SDEs. NeurIPS 36.
+  arXiv:2312.10550.
+- A. Ilersich, K. Course and P. B. Nair (2026). arXiv:2601.10690.
+- Y. Maday, A. T. Patera, J. D. Penn and M. Yano (2015). A parameterized-
+  background data-weak approach to variational data assimilation:
+  formulation, analysis, and application to acoustics. IJNME 102(5),
+  933-965. doi:10.1002/nme.4747.
+- T. Taddei (2017). An adaptive parametrized-background data-weak approach
+  to variational data assimilation. ESAIM: M2AN 51(5), 1827-1858.
+  doi:10.1051/m2an/2017005.
+- P. Binev, A. Cohen, O. Mula and J. Nichols (2018). Greedy algorithms for
+  optimal measurements selection in state estimation using reduced models.
+  SIAM/ASA JUQ 6(3), 1101-1126. doi:10.1137/17M1157635.
+- P. Binev, A. Cohen, W. Dahmen, R. DeVore, G. Petrova and P. Wojtaszczyk
+  (2017). Data assimilation in reduced modeling. SIAM/ASA JUQ 5(1), 1-29.
+  doi:10.1137/15M1025384.
+- G. Evensen (2009). Data Assimilation: The Ensemble Kalman Filter, 2nd ed.
+  Springer. doi:10.1007/978-3-642-03711-5.
+- viv-digital-twin: https://github.com/sameedakber-ai/viv-digital-twin
+- S. Akber, C. T. DeGroot and K. Siddiqui (2023). IJTS 191, 108354.
+  doi:10.1016/j.ijthermalsci.2023.108354.
+
+<!-- Acknowledgements and tooling note: to be written by the author -->

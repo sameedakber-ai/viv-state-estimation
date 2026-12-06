@@ -1,0 +1,51 @@
+{%- set h1 = s.headline.e1 -%}
+**Reproduction and toys (E0).** The v2 numbers recompute from the imported
+v2 code and data: the phase-amplitude amplitude error at unseen Ur is
+{{ s.e0.v2_repro.v2_12ur.amp_err_median.recomputed | f(5) }} (stored
+{{ s.e0.v2_repro.v2_12ur.amp_err_median.stored | f(5) }}) and the T2 lag is
+{{ s.e0.v2_repro.v2_12ur.T2_lag_median_cycles.recomputed | f(2) }} cycles (stored
+{{ s.e0.v2_repro.v2_12ur.T2_lag_median_cycles.stored | f(2) }}). The PBDW toy
+passes every check (inf-sup constant against brute force, exactness in
+ubar + V_n, effectivity at least 1, greedy above random). The latent-SDE toy
+passes {{ s.e0.vdp_toy.pass.values() | select | list | length }} of 4 gates: the
+partially known model smooths the state with RMSE
+{{ s.e0.vdp_toy.gates.partial_rmse_state_ratio | f(2) }} times that of a
+{{ s.headline.vdp.particles }}-particle smoother with the true model, but recovers the removed
+drift term -x with relative L2 error
+{{ s.e0.vdp_toy.gates.missing_term_rel_l2 | f(2) }} (target {{ s.config.e0.vdp_toy.missing_term_rel_l2_max | f(2) }}). The
+learned diffusion of the unobserved coordinate is
+{{ s.e0.vdp_toy.partial.sigma[1] | f(2) }} against a true
+{{ s.headline.vdp.true_sigma | f(2) }}: the diagonal Gaussian posterior
+cannot represent the strong correlation between position and velocity, and
+the model absorbs the mismatch as noise. A first version let the correction
+act on the kinematic equation too, which makes the missing term
+unidentifiable; restricting it to the incomplete equation fixed
+that (see [DECISIONS](docs/DECISIONS.md)).
+
+**PBDW and sensors (E1).** Greedy placement is far more stable than random:
+beta(V_n, W_m) is {{ h1.beta_ratio_min | f(0) }} to
+{{ h1.beta_ratio_median | f(0) }} times (minimum, median over (n, m)) the median
+of 20 random placements, for example {{ h1.beta_greedy_m8 | f(3) }} against
+{{ h1.beta_random_m8 | g(2) }} at m = 8, n = {{ h1.n }}. Field accuracy is
+not: with {{ h1.m }} greedy vorticity sensors the median relative error at
+the four unseen Ur is {{ h1.greedy | pct(0) }}, against the frozen target of
+{{ s.config.targets.e1_field_err_m8_max | pct(0) }} and the v1 POD-LSTM's
+{{ s.v2_stored.v1_vs_k8 | pct(0) }} from 8 probes. The lock-in edges are the
+worst cases ({{ h1.by_case["interp_ur4.60"] | pct(0) }} at Ur 4.6,
+{{ h1.by_case["interp_ur7.80"] | pct(0) }} at 7.8). Random placements give
+{{ h1.random | pct(0) }}, the v1 probe locations {{ h1.probes | pct(0) }}, and 32
+greedy sensors {{ h1.greedy_m32 | pct(0) }}. The error is the same without
+noise ({{ h1.greedy_clean | pct(0) }}): it is set by the background space,
+not by noise or stability. Eight global POD modes hold
+{{ h1.pod_energy_n8 | pct(0) }} of the fluctuation energy of the training
+snapshots, because the wavelength and frequency of the wake change with Ur:
+a transport-dominated family with a slowly decaying Kolmogorov width. The
+local background, selected per snapshot by the data misfit, is worse
+({{ h1.local | pct(0) }}): with 8 sensors the misfit does not identify the
+right Ur interval. For comparison, the v2 twin reconstructs T1 to
+{{ s.v2_recomputed.v2_12ur.virtual_sensing_k8 | pct(0) }} from 8 pressure
+probes because its background is the phase-locked periodic model at the
+estimated Ur; this is what E3 builds on. The a posteriori bound held on every
+evaluated snapshot (median effectivity {{ h1.effectivity_median | f(1) }},
+conservative). One reconstruction with the assembled operator takes
+{{ h1.time_us | f(0) }} microseconds.

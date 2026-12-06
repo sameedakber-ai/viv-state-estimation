@@ -207,3 +207,26 @@ F = sum_t J_t' Sigma^(-1) J_t (central differences, Sigma = sensor noise plus
 representation error) gives the Cramer-Rao bound sd(Ur) >= ((F^-1)_{Ur,Ur})^(1/2)
 for several sensor sets. The posterior width of Ur from the hybrid smoother is
 reported alongside.
+
+## 6. Toy validations (E0)
+
+**PBDW toy** (`toys/pbdw_toy.py`). Steady advection-diffusion with a hole
+in the unit square, parameters (diffusivity, advection speed); snapshots by
+finite differences. Checks: beta by SVD against a brute-force maximization of
+the inf-sup quotient; exactness for a truth in ubar + V_n; effectivity of the
+a posteriori bound at least 1 with noise-free data and eps from training
+snapshots; greedy beta above the median of random placements.
+
+**Latent-SDE toy** (`toys/vdp_sde_toy.py`). Stochastic Van der Pol
+oscillator, dx = y dt + s dW_1, dy = (mu (1 - x^2) y - x) dt + s dW_2, with
+only x observed (Gaussian noise) every dt_obs. Two models: fully learned,
+and partially known with the term -x removed and learned. The correction
+acts on the dy equation only: the kinematic equation dx = y dt is known. A
+correction allowed in both equations can absorb a change of latent
+coordinate y' = y + h(x) (with a compensating -h(x) in the dx equation), so
+the missing term is not identifiable. Reference: bootstrap particle filter
+with the true model and a fixed-lag smoother by ancestral tracing. Gates:
+smoothed-state RMSE within 1.5 times the reference, missing term within 20 %
+relative L2 on the visited states, 90 % coverage of the state in [80 %,
+97 %]. For the fully learned model only x is compared (its latent
+coordinates are defined up to a smooth change of variables).

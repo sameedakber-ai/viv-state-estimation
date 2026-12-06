@@ -142,3 +142,46 @@ Verified against Crossref, arXiv and publisher or preprint PDFs:
   (median over the 4 unseen Ur, m = 8 greedy, <= 0.3667) fails. The gate
   was evaluated once, as frozen; no setting was changed after the test
   evaluation.
+
+## Van der Pol toy: iterations (E0)
+
+The toy failed its gates on the first run, and was iterated as the plan
+allows ("run the toy validations until they pass"). Every variant tried, with
+(smoothed-state RMSE / particle smoother RMSE, missing-term relative L2,
+learned diffusion of the unobserved coordinate; true 0.2). The numbers are
+on the toy's test trajectories (the toy has no separate validation split),
+so the final choice is selected on them; the toy checks the implementation
+and makes no performance claim.
+
+| variant | RMSE ratio | missing term | sigma_2 |
+|---|---|---|---|
+| first run: correction on both equations, window 40, 2500 iterations | 3.20 | 0.89 | 0.47 |
+| same, 8000 iterations (three learning-rate and warm-up settings) | 2.88 to 3.32 | 0.82 to 0.90 | 0.49 to 0.52 |
+| correction on dy only, 2500 iterations | 1.31 | 0.30 | 0.59 |
+| correction on dy only, 5000 iterations | 1.23 | 0.29 | 0.53 |
+| dy only, encoder width 64 | 1.25 | 0.32 | 0.50 |
+| dy only, one observation per spline interval | 1.25 | 0.32 | 0.56 |
+| dy only, 128 random times for the path KL | 1.33 | 0.31 | 0.59 |
+| dy only, window 80 | 1.34 | 0.26 | 0.57 |
+| dy only, window 80, 5000 iterations (adopted) | 1.23 | 0.25 | 0.50 |
+| dy only, window 80, weight decay 1e-3 | 1.34 | 0.26 | 0.57 |
+| dy only, window 80, 24 training trajectories | 1.47 | 0.28 | 0.57 |
+
+- **The bug.** With the correction allowed in both equations, a change of
+  latent coordinate y' = y + h(x) is absorbed by a correction -h(x) in the
+  dx equation, so the missing term is not identifiable. Restricting the
+  correction to the dy equation (the kinematic equation is known) is the
+  fix (`HybridDrift(active=...)`, tested in the toy). In the VIV hybrid the
+  correction acts on all latent components; there the decoder observes both
+  oscillators (y, probes and POD coefficients), which pins the coordinates.
+- **What remains.** No variant reaches the 20 % missing-term target. In
+  every variant the learned diffusion of the unobserved coordinate is about
+  2.5 times the true one. The posterior is a Gaussian Markov process with
+  diagonal covariance (as in the amortized reparametrization method); it
+  cannot represent the strong correlation of x and y given the data, and the
+  mismatch is absorbed by a larger diffusion and a biased correction. A
+  correlated (full-covariance) posterior is the likely fix; not attempted
+  within the time budget.
+- **Decision.** E2 proceeds with the hybrid as specified; the toy gate on
+  the missing term is reported as failed, and the VIV correction is
+  interpreted with that caution.
