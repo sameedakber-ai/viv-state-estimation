@@ -282,6 +282,12 @@ def build_summary(ctx: Context) -> dict[str, Any]:
     s: dict[str, Any] = {"frozen_targets_commit": FROZEN_COMMIT, "gates": gates(ctx, r)}
     s["config"] = dict(ctx.cfg)
     s["comparison"] = comparison(r)
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    s["env"] = {
+        "python": re.search(r"uv python install (\S+)", ci).group(1),
+        "uv": re.search(r'version:\s*"?(\d+\.\d+\.\d+)', ci).group(1),
+    }
+    s["timing"] = {k: _seconds(k, r) for k in ("e0", "e1", "e2", "e3", "e4")}
     s["n_gates"] = len(s["gates"])
     s["n_pass"] = sum(g["pass"] for g in s["gates"])
     s["v2_stored"] = {
@@ -301,6 +307,17 @@ def build_summary(ctx: Context) -> dict[str, Any]:
     for k in ("e0", "e1", "e2", "e3", "e4"):
         s[k] = _slim(k, r[k]) if r[k] else None
     return s
+
+
+def _seconds(k: str, r: dict[str, Any]) -> float | None:
+    """Wall time of each experiment (E0: its longest parallel job)."""
+    if r.get(k) is None:
+        return None
+    if k == "e0":
+        jobs = [r["e0"][t]["seconds"] for t in ("pbdw_toy", "vdp_toy")]
+        jobs += [r[t]["seconds"] for t in ("v2_12ur", "v2_8ur") if r.get(t)]
+        return float(max(jobs))
+    return r[k].get("seconds")
 
 
 def _slim(k: str, d: dict[str, Any]) -> dict[str, Any]:
@@ -355,7 +372,11 @@ def figures(ctx: Context, s: dict[str, Any]) -> list[Path]:
     if e3 and e3s and v2s:
         out.append(P.fig5_headline(e3s, v2s, e3, fd / "fig5_combined_twin.png"))
     if e4:
-        out.append(P.fig6_identifiability(e4, fd / "fig6_identifiability.png"))
+        out.append(
+            P.fig6_identifiability(
+                e4, ctx.v2.verification.lockin_ratio_tol, fd / "fig6_identifiability.png"
+            )
+        )
     out.append(P.fig7_table(s["comparison"], fd / "fig7_comparison.png"))
     return out
 
@@ -380,7 +401,7 @@ def render(s: dict[str, Any]) -> dict[Path, str]:
     return {dst: env.get_template(t).render(s=s) for t, dst in DOCS.items() if (tdir / t).exists()}
 
 
-NUM = re.compile(r"(?<![\w.])-?\d+\.(\d+)(?:e([-+]?\d+))?")
+NUM = re.compile(r"(?<![\w.])-?\d+\.(\d+)(?:e([-+]?\d+))?(?!\d|\.\d)")  # not versions
 SCALES = (1.0, 100.0, 1e3, 1e6)  # fractions shown as %, seconds as ms or microseconds
 
 

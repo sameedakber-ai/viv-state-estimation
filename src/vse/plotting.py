@@ -444,7 +444,8 @@ def fig5_headline(
 
 
 # ---------------------------------------------------------------------- figure 6
-def fig6_identifiability(e4: dict[str, Any], path: Path) -> Path:
+def fig6_identifiability(e4: dict[str, Any], lockin_tol: float, path: Path) -> Path:
+    """lockin_tol: v2 lock-in criterion |f Ur - 1| < tol (f: response frequency, U / D units)."""
     fig, axs = plt.subplots(1, 2, figsize=(11, 3.4))
     rows = e4["rows"]
     ur = [r["ur"] for r in rows]
@@ -458,15 +459,19 @@ def fig6_identifiability(e4: dict[str, Any], path: Path) -> Path:
             label=name,
             ms=4,
         )
-    ax.axvspan(4.4, 7.8, color="#eeeeee", lw=0, zorder=0)
-    ax.text(
-        6.1,
-        ax.get_ylim()[1] * 0.5 if ax.get_ylim()[1] > 0 else 1,
-        "lock-in (approx.)",
-        ha="center",
-        fontsize=7,
-        color="#555555",
-    )
+    lock = [r["ur"] for r in rows if abs(r["f"] * r["ur"] - 1.0) < lockin_tol]
+    if lock:
+        ax.axvspan(min(lock), max(lock), color="#eeeeee", lw=0, zorder=0)
+        ax.text(
+            0.5 * (min(lock) + max(lock)),
+            0.97,
+            "lock-in grid points",
+            ha="center",
+            va="top",
+            fontsize=7,
+            color="#555555",
+            transform=ax.get_xaxis_transform(),
+        )
     ax.set_xlabel("Ur")
     ax.set_ylabel("Cramer-Rao bound, sd(Ur) / Ur")
     ax.set_title(f"(a) {e4['window_cycles']}-cycle window, phase and amplitude unknown")

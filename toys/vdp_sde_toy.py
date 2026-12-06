@@ -7,7 +7,8 @@ trajectories and evaluated on held-out ones:
 
 - fully learned: neural drift on (x, y), learned diffusion;
 - partially known: drift = [y, mu (1 - x^2) y] (the term -x removed) plus a
-  learned correction g(x, y), regularized by its squared norm.
+  learned correction (0, g(x, y)) on the dy equation, regularized by its
+  squared norm (the kinematic equation dx = y dt is known).
 
 Reference: a bootstrap particle filter with the true model and a fixed-lag
 particle smoother (ancestral tracing), a well-tuned smoother with many
@@ -48,6 +49,7 @@ class VdPSettings:
     stride: int = 10
     knot_every: int = 2  # observations per spline interval
     hidden: int = 32
+    n_tau: int = 32  # random times per window for the path KL
     width: int = 64
     depth: int = 2
     penalty: float = 1e-2
@@ -143,7 +145,8 @@ def train(st: VdPSettings, y_tr: np.ndarray, partial: bool) -> tuple[Any, Any, A
             x, v = z[..., :1], z[..., 1:]
             return torch.cat([v, mu * (1 - x**2) * v], dim=-1)
 
-        drift = HybridDrift(known, 2, 0, st.width, st.depth)
+        # the kinematic equation dx = y dt is known exactly; the correction acts on dy only
+        drift = HybridDrift(known, 2, 0, st.width, st.depth, active=[1])
         pen = drift.penalty
     else:
         drift, pen = NeuralDrift(2, 0, st.width, st.depth), None
@@ -168,7 +171,7 @@ def train(st: VdPSettings, y_tr: np.ndarray, partial: bool) -> tuple[Any, Any, A
         None,
         torch.linspace(0, T_w, st.n_t),
         T_w,
-        avi.ELBOSettings(),
+        avi.ELBOSettings(n_tau=st.n_tau),
         fs,
         penalty_fn=pen,
     )

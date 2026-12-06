@@ -106,3 +106,39 @@ Verified against Crossref, arXiv and publisher or preprint PDFs:
   shared machine); fixed-lag particle smoother with 20000 particles and lag 40
   (4 time units) as the reference. Changed before the toy gates were
   evaluated.
+
+## Phase 2: E1 (PBDW)
+
+- **Inner product and sensors.** L2 on the masked grid (rectangle rule).
+  Sensors are Gaussian kernels of width 0.1 D (one grid spacing), truncated
+  at 4 widths, normalized to unit mass; their L2 Riesz representers are the
+  kernels themselves. H1 is implemented and tested but not used for results.
+- **Field and modality.** PBDW reads the wake vorticity field of the v2
+  data. The v1/v2 probes are pressure probes; placement (a) puts vorticity
+  kernels at the v1/v2 probe coordinates, so it compares locations, not
+  modalities.
+- **Background.** Affine: the training mean plus POD modes of every third
+  training snapshot of the 12 training runs (training split only). n = 2
+  was added to the grid so that m = 2 has a well-posed case (m >= n).
+- **eps (a posteriori bound).** The largest background error over the
+  held-out validation split of the training runs, per n. With noisy readings
+  the bound is an indicator, not a guarantee.
+- **Greedy.** Worst-case orthogonal matching pursuit (Binev, Cohen, Mula and
+  Nichols 2018, Section 4.1), equivalent in intent to SGreedy (Maday et al.
+  2015, Algorithm 2), run once per n on a candidate grid kept 0.2 D inside
+  the window.
+- **Tuning.** (n, xi) per placement and m by the median validation error on
+  the training validation split with noisy readings (training noise seeds).
+  For random placements, one representative set is tuned and its (n, xi)
+  is used for all 20 sets (cost).
+- **Random placements in evaluation.** 20 sets, each with the first 5 of
+  the 20 noise seeds on every third snapshot (cost); greedy and probe sets
+  use all 20 seeds on every snapshot.
+- **Local (parametric) background.** POD (n = 8) of the two training runs
+  bracketing each Ur interval; the interval is selected per snapshot by the
+  smallest data misfit ||eta*||; greedy sensors of the global n = 8
+  background. Reported, not gated.
+- **Gate outcome, stated before interpretation.** The E1 field-error gate
+  (median over the 4 unseen Ur, m = 8 greedy, <= 0.3667) fails. The gate
+  was evaluated once, as frozen; no setting was changed after the test
+  evaluation.
