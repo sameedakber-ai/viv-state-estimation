@@ -45,8 +45,8 @@ class VdPSettings:
     T: float = 40.0
     n_train: int = 12
     n_test: int = 4
-    n_t: int = 40  # observations per window
-    stride: int = 10
+    n_t: int = 80  # observations per window
+    stride: int = 20
     knot_every: int = 2  # observations per spline interval
     hidden: int = 32
     n_tau: int = 32  # random times per window for the path KL
@@ -55,7 +55,7 @@ class VdPSettings:
     penalty: float = 1e-2
     fit: avi.FitSettings = field(
         default_factory=lambda: avi.FitSettings(
-            iters=2500, batch=64, lr=3e-3, lr_final=3e-4, kl_warmup=500, seed=0, log_every=500
+            iters=5000, batch=64, lr=3e-3, lr_final=3e-4, kl_warmup=500, seed=0, log_every=500
         )
     )
     pf_particles: int = 20000
